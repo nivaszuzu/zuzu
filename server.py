@@ -77,7 +77,28 @@ def _immich_call(api_key, path, payload=None):
         with _IMMICH_OPENER.open(req, timeout=15) as r: return r.status, r.read(8*1024*1024+1), r.headers.get("Content-Type","application/octet-stream")
     except urllib.error.HTTPError as e: return e.code, e.read(1024*1024), e.headers.get("Content-Type","application/json")
 
+_IMMICH_VERSION_CACHE = {"checked_at": 0.0, "version": None}
+_IMMICH_VERSION_LOCK = threading.Lock()
+
+def _immich_server_version(api_key):
+    now = time.monotonic()
+    with _IMMICH_VERSION_LOCK:
+        if now - _IMMICH_VERSION_CACHE["checked_at"] < 600:
+            return _IMMICH_VERSION_CACHE["version"]
+        version = None
+        try:
+            status, body, _ = _immich_call(api_key, "/server/version")
+            if status < 400:
+                data = json.loads(body)
+                version = (int(data["major"]), int(data["minor"]), int(data.get("patch", 0)))
+        except Exception:
+            version = None
+        _IMMICH_VERSION_CACHE["checked_at"] = now
+        _IMMICH_VERSION_CACHE["version"] = version
+        return version
+
 ALLOWED_CALDAV_METHODS = {"GET", "PUT", "DELETE", "REPORT", "PROPFIND"}
+_RADICALE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
 _db_lock = threading.Lock()
 _rate_lock = threading.Lock()
@@ -118,6 +139,8 @@ def _is_safe_outbound_url(target_url: str) -> tuple[bool, str]:
     parsed = urllib.parse.urlsplit(target_url)
     if parsed.scheme not in ("http", "https"):
         return False, "Unsupported URL scheme"
+    if parsed.username is not None or parsed.password is not None:
+        return False, "Do not include credentials in the calendar URL"
     host = (parsed.hostname or "").lower()
     if not host:
         return False, "Missing hostname"
@@ -126,13 +149,15 @@ def _is_safe_outbound_url(target_url: str) -> tuple[bool, str]:
             return False, "Blocked local/metadata host"
     try:
         infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
-        for info in infos:
-            ip_str = info[4][0]
+        resolved_ips = {info[4][0] for info in infos}
+        if ALLOW_HOSTS and host not in ALLOW_HOSTS and not resolved_ips.issubset(ALLOW_HOSTS):
+            return False, "Host is not listed in RADICALE_ALLOW_HOSTS"
+        for ip_str in resolved_ips:
             ip_obj = ipaddress.ip_address(ip_str)
             if (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast):
                 if host not in ALLOW_HOSTS and ip_str not in ALLOW_HOSTS:
                     return False, "Blocked private/internal IP address"
-    except socket.gaierror:
+    except (socket.gaierror, ValueError):
         return False, "Hostname resolution failed"
     return True, ""
 
@@ -259,12 +284,95 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                             status, body, _ = _immich_call(key, "/albums")
                             self.send_json(200 if status < 400 else 502, json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
                         if path == "/api/immich/assets":
-                            qs=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                            album=(qs.get("albumId") or [""])[0]
-                            page=max(1,min(10000,int((qs.get("page") or ["1"])[0])))
-                            if not re.fullmatch(r"[0-9a-fA-F-]{36}",album): self.send_json(400,{"error":"invalid_album_id"}); return
-                            status,body,_=_immich_call(key,"/search/metadata",{"albumIds":[album],"page":page,"size":30})
-                            self.send_json(200 if status < 400 else 502,json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
+                            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            album = (qs.get("albumId") or [""])[0]
+                            try:
+                                page = max(1, min(10000, int((qs.get("page") or ["1"])[0])))
+                            except (TypeError, ValueError):
+                                page = 1
+                            cursor = (qs.get("cursor") or [""])[0]
+                            if not re.fullmatch(r"[0-9a-fA-F-]{36}", album):
+                                self.send_json(400, {"error": "invalid_album_id"})
+                                return
+                            if len(cursor) > 4096:
+                                self.send_json(400, {"error": "invalid_page_cursor"})
+                                return
+
+                            version = _immich_server_version(key)
+                            use_cursor_search = version is None or version >= (3, 2, 0)
+                            if use_cursor_search:
+                                search_payload = {
+                                    "filter": {
+                                        "type": {"eq": "IMAGE"},
+                                        "albumIds": {"any": [album]},
+                                        "trashedAt": {"eq": None},
+                                    },
+                                    "size": 30,
+                                    "withExif": False,
+                                    "withPeople": False,
+                                }
+                                if cursor:
+                                    search_payload["cursor"] = cursor
+                                status, body, _ = _immich_call(key, "/search/metadata", search_payload)
+                                if status in (400, 422):
+                                    use_cursor_search = False
+                            if not use_cursor_search:
+                                status, body, _ = _immich_call(key, "/search/metadata", {
+                                    "albumIds": [album],
+                                    "type": "IMAGE",
+                                    "withDeleted": False,
+                                    "page": page,
+                                    "size": 30,
+                                    "withExif": False,
+                                })
+                                if status in (400, 422) and version is None:
+                                    search_payload = {
+                                        "filter": {
+                                            "type": {"eq": "IMAGE"},
+                                            "albumIds": {"any": [album]},
+                                            "trashedAt": {"eq": None},
+                                        },
+                                        "size": 30,
+                                        "withExif": False,
+                                        "withPeople": False,
+                                    }
+                                    if cursor:
+                                        search_payload["cursor"] = cursor
+                                    status, body, _ = _immich_call(key, "/search/metadata", search_payload)
+                                    use_cursor_search = status < 400
+                            if status >= 400:
+                                detail = body[:400].decode("utf-8", errors="replace")
+                                self.send_json(502, {"error": "immich_request_failed", "upstreamStatus": status, "detail": detail})
+                                return
+                            result = json.loads(body)
+                            bucket = result.get("assets", result) if isinstance(result, dict) else {}
+                            if isinstance(bucket, list):
+                                raw_items = bucket
+                                next_cursor = None
+                                next_page = None
+                            elif isinstance(bucket, dict):
+                                raw_items = bucket.get("items", [])
+                                next_cursor = bucket.get("nextCursor")
+                                next_page = bucket.get("nextPage")
+                            else:
+                                raw_items = []
+                                next_cursor = None
+                                next_page = None
+                            if not isinstance(raw_items, list):
+                                raw_items = []
+                            assets = [
+                                {"id": str(item.get("id"))}
+                                for item in raw_items
+                                if isinstance(item, dict) and re.fullmatch(r"[0-9a-fA-F-]{36}", str(item.get("id", "")))
+                            ]
+                            safe_cursor = next_cursor if isinstance(next_cursor, str) and len(next_cursor) <= 4096 else None
+                            self.send_json(200, {
+                                "assets": assets,
+                                "cursorMode": bool(use_cursor_search),
+                                "nextCursor": safe_cursor,
+                                "hasMore": bool(safe_cursor) if use_cursor_search else bool(next_page) or len(assets) >= 30,
+                            })
+                            return
                         if path == "/api/immich/thumbnail":
                             asset=(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id") or [""])[0]
                             if not re.fullmatch(r"[0-9a-fA-F-]{36}",asset): self.send_json(400,{"error":"invalid_asset_id"}); return
@@ -460,7 +568,7 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                         data_bytes = body_str.encode("utf-8") if body_str else None
                         req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
                         try:
-                            with urllib.request.urlopen(req, timeout=10) as resp:
+                            with _RADICALE_OPENER.open(req, timeout=10) as resp:
                                 resp_body = resp.read().decode("utf-8", errors="replace")
                                 self.send_json(200, {"status": resp.status, "body": resp_body})
                         except urllib.error.HTTPError as he:
