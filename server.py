@@ -61,6 +61,7 @@ ALLOWED_STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
+    "/vendor/jsQR.js": ("vendor/jsQR.js", "text/javascript; charset=utf-8"),
     "/icon-192.png": ("icon-192.png", "image/png"),
 }
 
@@ -77,7 +78,7 @@ def _immich_call(api_key, path, payload=None):
         with _IMMICH_OPENER.open(req, timeout=15) as r: return r.status, r.read(8*1024*1024+1), r.headers.get("Content-Type","application/octet-stream")
     except urllib.error.HTTPError as e: return e.code, e.read(1024*1024), e.headers.get("Content-Type","application/json")
 
-_IMMICH_VERSION_CACHE = {"checked_at": 0.0, "version": None}
+_IMMICH_VERSION_CACHE = {"checked_at": float("-inf"), "version": None}
 _IMMICH_VERSION_LOCK = threading.Lock()
 
 def _immich_server_version(api_key):
@@ -96,6 +97,67 @@ def _immich_server_version(api_key):
         _IMMICH_VERSION_CACHE["checked_at"] = now
         _IMMICH_VERSION_CACHE["version"] = version
         return version
+
+_IMMICH_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+_IMMICH_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
+
+
+def _immich_timeline(api_key, page, cursor, size):
+    version = _immich_server_version(api_key)
+    use_cursor = version is None or version >= (3, 2, 0)
+    if use_cursor:
+        payload = {
+            "filter": {
+                "type": {"eq": "IMAGE"},
+                "visibility": {"eq": "timeline"},
+                "trashedAt": {"eq": None},
+            },
+            "size": size,
+            "orderBy": {"field": "localDateTime", "direction": "desc"},
+        }
+        if cursor:
+            payload["cursor"] = cursor
+        status, body, _ = _immich_call(api_key, "/search/metadata", payload)
+        if status in (400, 422) and not cursor:
+            use_cursor = False
+    if not use_cursor:
+        status, body, _ = _immich_call(api_key, "/search/metadata", {
+            "type": "IMAGE",
+            "visibility": "timeline",
+            "withDeleted": False,
+            "order": "desc",
+            "page": page,
+            "size": size,
+        })
+    if status != 200:
+        return status, None
+
+    result = json.loads(body)
+    bucket = result.get("assets") if isinstance(result, dict) else None
+    if not isinstance(bucket, dict) or not isinstance(bucket.get("items"), list):
+        raise ValueError("Invalid timeline response from Immich")
+    assets = []
+    for item in bucket["items"]:
+        if not isinstance(item, dict):
+            continue
+        asset_id = item.get("id")
+        if not isinstance(asset_id, str) or not _IMMICH_ID.fullmatch(asset_id):
+            continue
+        if item.get("type") not in (None, "IMAGE"):
+            continue
+        recorded = item.get("localDateTime") or item.get("fileCreatedAt")
+        date = recorded[:10] if isinstance(recorded, str) else ""
+        assets.append({"id": asset_id, "date": date if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date) else ""})
+
+    next_cursor = bucket.get("nextCursor") if use_cursor else None
+    if not isinstance(next_cursor, str) or len(next_cursor) > 4096:
+        next_cursor = None
+    return 200, {
+        "assets": assets,
+        "nextCursor": next_cursor,
+        "hasMore": bool(next_cursor) if use_cursor else bool(bucket.get("nextPage")),
+    }
+
 
 ALLOWED_CALDAV_METHODS = {"GET", "PUT", "DELETE", "REPORT", "PROPFIND"}
 _RADICALE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
@@ -237,6 +299,76 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 return False, user, "invalid_csrf"
         return True, user, ""
 
+    def _handle_immich_read(self, path, query):
+        if path not in {"/api/immich/config", "/api/immich/test", "/api/immich/assets", "/api/immich/thumbnail"}:
+            self.send_json(404, {"error": "not_found"})
+            return
+        with _db_lock:
+            conn = get_conn(DB_PATH)
+            try:
+                ok, user, reason = self._authorize_request(conn, require_write=False)
+                if not ok or user is None:
+                    self.send_json(401, {"error": reason or "unauthorized"})
+                    return
+                row = conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone()
+                key = row["api_key"] if row else ""
+            finally:
+                conn.close()
+
+        if path == "/api/immich/config":
+            self.send_json(200, {"baseUrl": IMMICH_BASE_URL, "configured": bool(key)})
+            return
+        if not key:
+            self.send_json(409, {"error": "immich_not_configured"})
+            return
+
+        try:
+            if path == "/api/immich/test":
+                status, timeline = _immich_timeline(key, 1, "", 1)
+                if status == 200 and timeline["assets"]:
+                    status, _, _ = _immich_call(
+                        key, "/assets/" + timeline["assets"][0]["id"] + "/thumbnail?size=thumbnail"
+                    )
+                self.send_json(200 if status == 200 else 502, {"connected": status == 200, "upstreamStatus": status})
+                return
+
+            params = urllib.parse.parse_qs(query)
+            if path == "/api/immich/assets":
+                try:
+                    page = int(params.get("page", ["1"])[0])
+                except ValueError:
+                    page = 0
+                cursor = params.get("cursor", [""])[0]
+                if not 1 <= page <= 100000 or len(cursor) > 4096:
+                    self.send_json(400, {"error": "invalid_page"})
+                    return
+                status, timeline = _immich_timeline(key, page, cursor, 30)
+                if status != 200:
+                    self.send_json(502, {"error": "immich_request_failed", "upstreamStatus": status})
+                    return
+                self.send_json(200, timeline)
+                return
+
+            asset = params.get("id", [""])[0]
+            if not _IMMICH_ID.fullmatch(asset):
+                self.send_json(400, {"error": "invalid_asset_id"})
+                return
+            status, body, ctype = _immich_call(key, "/assets/" + asset + "/thumbnail?size=thumbnail")
+            mime_type = ctype.split(";", 1)[0].strip().lower()
+            if status != 200 or len(body) > 8 * 1024 * 1024 or mime_type not in _IMMICH_IMAGE_TYPES:
+                self.send_json(502, {"error": "thumbnail_unavailable", "upstreamStatus": status})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", mime_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_security_headers()
+            self.end_headers()
+            self.wfile.write(body)
+        except (OSError, ValueError, TypeError):
+            self.send_json(502, {"error": "immich_unavailable"})
+
+
     def do_GET(self) -> None:
         path = urllib.parse.urlsplit(self.path).path
 
@@ -253,6 +385,10 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(content)
                 return
 
+        if path.startswith("/api/immich/"):
+            self._handle_immich_read(path, urllib.parse.urlsplit(self.path).query)
+            return
+
         with _db_lock:
             conn = get_conn(DB_PATH)
             try:
@@ -266,114 +402,6 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                         "csrfToken": user["csrf_token"] if user else "",
                     })
                     return
-
-
-                if path.startswith("/api/immich/"):
-                    ok, _, reason = self._authorize_request(conn, require_write=False)
-                    if not ok: self.send_json(401, {"error": reason}); return
-                    row = conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone()
-                    key = row["api_key"] if row else ""
-                    if path == "/api/immich/config":
-                        self.send_json(200, {"baseUrl": IMMICH_BASE_URL, "configured": bool(key)}); return
-                    if not key: self.send_json(409, {"error":"immich_not_configured"}); return
-                    try:
-                        if path == "/api/immich/test":
-                            ping_status, ping_body, _ = _immich_call(key, "/server/ping")
-                            if ping_status < 400:
-                                status, body, _ = _immich_call(key, "/albums")
-                            else:
-                                status, body = ping_status, ping_body
-                            connected = ping_status < 400 and status < 400
-                            detail = "" if connected else body[:300].decode("utf-8", errors="replace")
-                            self.send_json(200 if connected else 502, {"connected": connected, "status": status, "detail": detail}); return
-                        if path == "/api/immich/albums":
-                            status, body, _ = _immich_call(key, "/albums")
-                            self.send_json(200 if status < 400 else 502, json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
-                        if path == "/api/immich/assets":
-                            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                            album = (qs.get("albumId") or [""])[0]
-                            try:
-                                page = max(1, min(10000, int((qs.get("page") or ["1"])[0])))
-                            except (TypeError, ValueError):
-                                page = 1
-                            cursor = (qs.get("cursor") or [""])[0]
-                            if not re.fullmatch(r"[0-9a-fA-F-]{36}", album):
-                                self.send_json(400, {"error": "invalid_album_id"})
-                                return
-                            if len(cursor) > 4096:
-                                self.send_json(400, {"error": "invalid_page_cursor"})
-                                return
-
-                            version = _immich_server_version(key)
-                            use_cursor_search = version is None or version >= (3, 2, 0)
-                            if use_cursor_search:
-                                search_payload = {
-                                    "filter": {
-                                        "type": {"eq": "IMAGE"},
-                                        "albumIds": {"any": [album]},
-                                        "trashedAt": {"eq": None},
-                                    },
-                                    "size": 30,
-                                    "withExif": False,
-                                    "withPeople": False,
-                                }
-                                if cursor:
-                                    search_payload["cursor"] = cursor
-                                status, body, _ = _immich_call(key, "/search/metadata", search_payload)
-                                if status in (400, 422):
-                                    use_cursor_search = False
-                            if not use_cursor_search:
-                                status, body, _ = _immich_call(key, "/search/metadata", {
-                                    "albumIds": [album],
-                                    "type": "IMAGE",
-                                    "withDeleted": False,
-                                    "page": page,
-                                    "size": 30,
-                                    "withExif": False,
-                                })
-                            if status >= 400:
-                                detail = body[:400].decode("utf-8", errors="replace")
-                                self.send_json(502, {"error": "immich_request_failed", "upstreamStatus": status, "detail": detail})
-                                return
-                            result = json.loads(body)
-                            bucket = result.get("assets", result) if isinstance(result, dict) else {}
-                            if isinstance(bucket, list):
-                                raw_items = bucket
-                                next_cursor = None
-                                next_page = None
-                            elif isinstance(bucket, dict):
-                                raw_items = bucket.get("items", [])
-                                next_cursor = bucket.get("nextCursor")
-                                next_page = bucket.get("nextPage")
-                            else:
-                                raw_items = []
-                                next_cursor = None
-                                next_page = None
-                            if not isinstance(raw_items, list):
-                                raw_items = []
-                            assets = [
-                                {"id": str(item.get("id"))}
-                                for item in raw_items
-                                if isinstance(item, dict) and re.fullmatch(r"[0-9a-fA-F-]{36}", str(item.get("id", "")))
-                            ]
-                            safe_cursor = next_cursor if isinstance(next_cursor, str) and len(next_cursor) <= 4096 else None
-                            self.send_json(200, {
-                                "assets": assets,
-                                "cursorMode": bool(use_cursor_search),
-                                "nextCursor": safe_cursor,
-                                "hasMore": bool(safe_cursor) if use_cursor_search else bool(next_page) or len(assets) >= 30,
-                            })
-                            return
-                        if path == "/api/immich/thumbnail":
-                            asset=(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id") or [""])[0]
-                            if not re.fullmatch(r"[0-9a-fA-F-]{36}",asset): self.send_json(400,{"error":"invalid_asset_id"}); return
-                            status,body,ctype=_immich_call(key,"/assets/"+asset+"/thumbnail?size=thumbnail")
-                            if status >= 400 or len(body)>8*1024*1024: self.send_json(502,{"error":"thumbnail_unavailable"}); return
-                            self.send_response(200); self.send_header("Content-Type",ctype if ctype.startswith("image/") else "application/octet-stream")
-                            self.send_header("Content-Length",str(len(body))); self.send_security_headers(); self.end_headers(); self.wfile.write(body); return
-                    except Exception:
-                        self.send_json(502,{"error":"immich_unavailable"}); return
-
 
                 if path == "/api/data":
                     ok, _, reason = self._authorize_request(conn, require_write=False)
@@ -514,8 +542,9 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/immich/config":
-                    ok, _, reason = self._authorize_request(conn, require_write=True)
-                    if not ok: self.send_json(403 if reason in ("forbidden_role","invalid_csrf") else 401,{"error":reason}); return
+                    if user is None:
+                        self.send_json(401, {"error": "unauthorized"})
+                        return
                     try:
                         payload=json.loads(raw_body); url=str(payload.get("baseUrl") or "").rstrip("/"); key=str(payload.get("apiKey") or "").strip()
                         if url != IMMICH_BASE_URL: self.send_json(400,{"error":"server_url_not_operator_approved"}); return
