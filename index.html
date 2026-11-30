@@ -4453,11 +4453,6 @@
     document.getElementById("immich-attach-btn")?.addEventListener("click",async()=>{const o=state.orders.find(x=>x.id===state.activeOrderId);if(!o||!immichSelected.size){showToast("Select one or more photos first.");return;}const cat=document.getElementById("look-photo-category")?.value||"Inspiration";for(const id of immichSelected){const r=await fetch("/api/immich/thumbnail?id="+encodeURIComponent(id),{credentials:"same-origin"});if(!r.ok)continue;const blob=await r.blob(),url=await new Promise(resolve=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.readAsDataURL(blob);});addLookPhotoEntry(o,url,cat,"Copied from Immich");}immichSelected.clear();document.getElementById("immich-picker").classList.add("hidden");showToast("Photo copies attached to this booking");});
 
 
-    function getGoogleMapsUrl(value) {
-      const textValue=String(value||"").trim(); if(!textValue)return "";
-      try { const parsed=new URL(textValue); if(parsed.protocol==="http:"||parsed.protocol==="https:")return parsed.href; } catch(e) {}
-      return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(textValue);
-    }
     function syncBookingAddressMapLink() {
       const input=document.getElementById("order-address"), link=document.getElementById("order-address-map-link");
       if(!input||!link)return; const value=input.value.trim(); link.href=getGoogleMapsUrl(value)||"#"; link.classList.toggle("hidden",!value);
