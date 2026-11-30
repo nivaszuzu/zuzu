@@ -1,6 +1,7 @@
 services:
   zuzu:
     image: ghcr.io/nivaszuzu/zuzu:latest
+    pull_policy: always
     container_name: zuzu
     environment:
       ADMIN_PASSWORD: CHANGE_ME_STRONG_PASSWORD

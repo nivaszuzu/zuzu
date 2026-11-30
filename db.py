@@ -686,16 +686,20 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
     orders = []
     for b in conn.execute("SELECT * FROM bookings ORDER BY created_at DESC").fetchall():
         bid = b["id"]
-        evs = [
-            {
+        evs = []
+        for e in conn.execute("SELECT * FROM booking_events WHERE booking_id = ? ORDER BY event_index ASC", (bid,)).fetchall():
+            try:
+                saved_fields = json.loads(e["extra_json"] or "{}")
+            except (TypeError, ValueError):
+                saved_fields = {}
+            evs.append({
+                **(saved_fields if isinstance(saved_fields, dict) else {}),
                 "date": e["date"],
                 "time": e["time"],
                 "location": e["location"],
                 "packageName": e["package_name"],
                 "price": round(e["price_paise"] / 100.0, 2),
-            }
-            for e in conn.execute("SELECT * FROM booking_events WHERE booking_id = ? ORDER BY event_index ASC", (bid,)).fetchall()
-        ]
+            })
         extras = []
         for ex in conn.execute("SELECT * FROM booking_packages WHERE booking_id = ? ORDER BY pkg_index ASC", (bid,)).fetchall():
             try:

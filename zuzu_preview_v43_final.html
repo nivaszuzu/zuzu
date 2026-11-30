@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Zuzu Beauty Studio — Bookings, Billing &amp; Calendar</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="./vendor/jsQR.js" defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -165,6 +166,7 @@
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200">💄 Bridal / Booking</span>
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">🗓️ Appointment</span>
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">⏰ Reminder / Task</span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-100 text-violet-800 border border-violet-200">📞 Follow-up</span>
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">⬜ Available</span>
         </div>
         <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-xs font-semibold text-stone-400 uppercase">
@@ -178,6 +180,26 @@
         <div id="cal-upcoming-list" class="space-y-2.5"></div>
       </div>
     </section>
+
+    <dialog id="calendar-day-chooser" aria-labelledby="calendar-day-title" class="w-11/12 max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 shadow-xl backdrop:bg-stone-900/50">
+      <div class="space-y-4 p-5">
+        <div class="flex items-start justify-between gap-3">
+          <h3 id="calendar-day-title" class="text-lg font-bold text-stone-900"></h3>
+          <form method="dialog">
+            <button type="submit" class="rounded-lg px-3 font-semibold text-stone-600 hover:bg-stone-100">Close</button>
+          </form>
+        </div>
+        <div class="grid gap-2">
+          <button type="button" data-calendar-action="booking" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-left font-semibold text-rose-800">💄 New Bridal / Booking</button>
+          <button type="button" data-calendar-action="appointment" class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-left font-semibold text-indigo-800">🗓️ New Appointment</button>
+          <button type="button" data-calendar-action="reminder" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-left font-semibold text-amber-800">⏰ New Reminder / Task</button>
+        </div>
+        <div id="calendar-day-existing" class="hidden space-y-2 border-t border-stone-100 pt-3">
+          <p class="text-sm font-semibold text-stone-600">On this date</p>
+          <ul id="calendar-day-items" class="space-y-1"></ul>
+        </div>
+      </div>
+    </dialog>
 
     <!-- TAB 1B: QUICK APPOINTMENT & REMINDER -->
     <section id="view-appt-reminder" class="hidden space-y-5">
@@ -225,21 +247,28 @@
           <p class="text-[11px] text-stone-600">New Enquiry → Follow-up → Confirmed</p>
         </div>
 </div>
-      <form id="quick-enquiry-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-        <input id="enq-name" type="text" placeholder="Lead / Bride Name" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" required />
-        <div class="sm:col-span-2 flex gap-1.5">
-          <input id="enq-phone" type="tel" placeholder="Phone / WhatsApp" class="w-full min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-sm" />
-          <button id="enq-radicale-contacts-btn" type="button" title="Upload / Sync Contacts from Radicale" class="shrink-0 px-2.5 py-2 rounded-xl bg-white border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">☁️ Radicale</button>
-        </div>
-        <input id="enq-event-date" type="date" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-sm" />
-        <input id="enq-quote-amt" type="number" min="0" step="1" placeholder="Quote ₹" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-sm" />
-        <select id="enq-stage" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-sm font-semibold">
-          <option value="New Enquiry" selected>New Enquiry</option>
-          <option value="Follow-up">Follow-up</option>
-          <option value="Confirmed">Confirmed</option>
-        </select>
-        <input id="enq-notes" type="text" placeholder="Package / follow-up / quotation notes..." class="sm:col-span-10 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
-        <button type="submit" class="sm:col-span-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2">+ Add Enquiry</button>
+      <form id="quick-enquiry-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <label class="text-xs font-semibold text-stone-700">
+          Name
+          <input id="enq-name" type="text" autocomplete="name" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" required />
+        </label>
+        <label class="text-xs font-semibold text-stone-700">
+          Phone Number
+          <input id="enq-phone" type="tel" autocomplete="tel" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs font-semibold text-stone-700">
+          Event Date
+          <input id="enq-event-date" type="date" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs font-semibold text-stone-700">
+          Quote (₹)
+          <input id="enq-quote-amt" type="number" min="0" step="0.01" inputmode="decimal" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+        </label>
+        <label class="sm:col-span-2 lg:col-span-3 text-xs font-semibold text-stone-700">
+          Details
+          <textarea id="enq-notes" rows="2" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm"></textarea>
+        </label>
+        <button type="submit" class="self-end rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-3 py-2">+ Add Enquiry</button>
       </form>
       <div id="enq-stage-filter-bar" class="flex flex-wrap gap-1.5 pt-1"></div>
       <div id="enquiries-quick-list" class="space-y-2 pt-1"></div>
@@ -248,9 +277,19 @@
 
     <!-- TAB 2: NEW BOOKING -->
     <section id="view-new-order" class="hidden max-w-2xl mx-auto">
-      <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm">
-        <h2 class="text-xl font-bold text-stone-900 mb-4">Create New Booking</h2>
+      <div id="booking-form-card" class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm">
+        <h2 id="booking-form-title" class="text-xl font-bold text-stone-900 mb-4">Create New Booking</h2>
         <form id="new-order-form" class="space-y-4">
+          <div id="followup-schedule-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-violet-200 bg-violet-50 p-3">
+            <label class="text-sm font-semibold text-violet-900">
+              Follow-up Date
+              <input id="enq-followup-date" type="date" class="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2" />
+            </label>
+            <label class="text-sm font-semibold text-violet-900">
+              Follow-up Time
+              <input id="enq-followup-time" type="time" class="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2" />
+            </label>
+          </div>
           <div class="flex items-center gap-4 p-3.5 rounded-xl bg-rose-50/50 border border-rose-100">
             <div id="new-order-photo-preview" class="w-20 h-20 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-3xl overflow-hidden shrink-0">
               👩🏻
@@ -262,6 +301,7 @@
                 Choose Photo
                 <input id="new-order-photo-input" type="file" accept="image/*" class="hidden" />
               </label>
+              <button id="new-order-immich-btn" type="button" class="inline-block text-sm font-semibold px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
             </div>
           </div>
 
@@ -269,6 +309,13 @@
             <div>
               <label for="order-name" class="block text-sm font-medium text-stone-700 mb-1">Client / Booking Name</label>
               <input id="order-name" type="text" placeholder="e.g. Bridal - Priya (#105)" class="w-full rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" required />
+            </div>
+            <div>
+              <label for="order-address" class="block text-sm font-medium text-stone-700 mb-1">Client Address</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="order-address" type="text" maxlength="500" autocomplete="street-address" placeholder="House, street, area, or paste a map link" class="flex-1 min-w-0 rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" />
+                <a id="order-address-map-link" class="hidden inline-flex items-center justify-center px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold" target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>
+              </div>
             </div>
             <div>
               <label for="order-phone" class="block text-sm font-medium text-stone-700 mb-1">Phone Number</label>
@@ -294,7 +341,7 @@
 
           <div>
             <label for="order-price" class="block text-sm font-medium text-stone-700 mb-1">Total Package Price (₹)</label>
-            <input id="order-price" type="number" min="0" step="1" placeholder="15000" class="w-full rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" required />
+            <input id="order-price" type="number" min="0" step="0.01" placeholder="15000" class="w-full rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" required />
             <input type="hidden" id="order-package" value="Air Brush Bridal Package" />
           </div>
 
@@ -322,11 +369,18 @@
             <input id="order-block-date" type="checkbox" class="w-5 h-5 accent-rose-500 rounded shrink-0" checked />
             <span>Block all event dates &amp; sync 2-way with Radicale</span>
           </label>
-          <button type="submit" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold text-base py-3.5 rounded-xl transition-colors">
-            + Save Booking
-          </button>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <button id="save-booking-form-btn" type="submit" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-semibold text-base py-3.5 rounded-xl transition-colors">
+              + Save Booking
+            </button>
+            <button id="confirm-enquiry-booking-btn" type="button" class="hidden flex-1 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3.5 text-base font-semibold text-violet-800 hover:bg-violet-100">Confirm &amp; Move to Booking</button>
+          </div>
         </form>
       </div>
+    </section>
+
+    <section id="view-enquiry-followup" class="hidden max-w-2xl mx-auto space-y-3">
+      <button id="back-to-enquiries-btn" type="button" class="px-4 py-2 rounded-xl border border-violet-200 bg-white text-sm font-semibold text-violet-800 hover:bg-violet-50">← Enquiry Pipeline</button>
     </section>
 
     <!-- TAB 3: BOOKINGS (Big Client Photo, Call, Map, Personal Details & Notes) -->
@@ -363,6 +417,7 @@
                   Change Photo
                   <input id="active-order-photo-input" type="file" accept="image/*" class="hidden" />
                 </label>
+                <button id="active-order-immich-btn" type="button" class="text-xs font-semibold text-indigo-700 hover:underline">Choose from Immich</button>
               </div>
 
               <div class="flex-1 min-w-0 space-y-3">
@@ -373,6 +428,7 @@
                   </div>
                   <div id="active-order-phone-wrap" class="mt-2 space-y-2"></div>
                   <p id="active-order-meta" class="text-sm text-stone-500 mt-1.5 break-words"></p>
+                  <a id="active-order-address" class="hidden text-sm text-indigo-700 underline break-words" target="_blank" rel="noopener noreferrer"></a>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
@@ -409,6 +465,13 @@
                   <div>
                     <label for="edit-cust-name" class="block text-xs font-semibold text-stone-600 mb-1">Client / Booking Name</label>
                     <input id="edit-cust-name" type="text" class="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5" required />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="edit-cust-address" class="block text-xs font-semibold text-stone-600 mb-1">Client Address</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="edit-cust-address" type="text" maxlength="500" autocomplete="street-address" placeholder="House, street, area, or paste a map link" class="flex-1 min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2.5" />
+                      <a id="edit-cust-address-map-link" class="hidden inline-flex items-center justify-center px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold" target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>
+                    </div>
                   </div>
                   <div>
                     <label for="edit-cust-phone" class="block text-xs font-semibold text-stone-600 mb-1">Phone Number</label>
@@ -507,7 +570,7 @@
                   <p class="text-xs text-stone-500">Store inspiration, trial makeup, before-and-after, hairstyle references &amp; final event photos (device or Journiv/Immich).</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button id="open-immich-for-look-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">🖼️ Immich / Journiv</button>
+                  <button id="open-immich-for-look-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">🖼️ Import from Immich</button>
                   <label class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer">
                     + Add Photo
                     <input id="look-photo-file-input" type="file" accept="image/*" class="hidden" />
@@ -978,6 +1041,7 @@
               🖼️ Add Photo / 🎥 Video
               <input id="camp-media-input" type="file" accept="image/*,video/*" class="hidden" />
             </label>
+            <button id="camp-media-immich-btn" type="button" class="text-sm font-semibold px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Choose photo from Immich</button>
             <span id="camp-media-status" class="text-xs text-stone-500">No photo or video attached yet</span>
             <button id="camp-clear-media-btn" type="button" class="hidden text-xs font-semibold text-red-600">Remove Media</button>
           </div>
@@ -1113,6 +1177,7 @@
             <p class="text-xs font-semibold text-stone-500 uppercase">Billed To</p>
             <p id="inv-client" class="text-base font-bold text-stone-900 mt-0.5 break-words"></p>
             <p id="inv-client-phone" class="text-sm text-stone-600"></p>
+            <a id="inv-client-address" class="hidden text-sm text-indigo-700 underline break-words mt-1" target="_blank" rel="noopener noreferrer"></a>
           </div>
           <div>
             <p class="text-xs font-semibold text-stone-500 uppercase">Event Schedule</p>
@@ -1144,13 +1209,7 @@
         </div>
 
         <div class="border-t border-stone-200 pt-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 text-base">
-          <div id="inv-qr-box" class="hidden flex items-center gap-3 p-2.5 rounded-xl border border-stone-200 bg-stone-50/70 w-fit">
-            <img id="inv-qr-img" src="" alt="Scan to Pay QR" class="w-24 h-24 object-contain bg-white rounded-lg border border-stone-200 p-1" />
-            <div class="text-xs text-stone-600">
-              <p class="font-bold text-stone-900">Scan &amp; Pay</p>
-              <p id="inv-qr-upi-label" class="break-all"></p>
-            </div>
-          </div>
+          <div id="inv-qr-box" class="hidden"></div>
           <div class="flex flex-col items-end space-y-1 sm:ml-auto w-full sm:w-auto">
           <div class="flex justify-between w-full sm:w-64">
             <span class="text-stone-500">Package Total:</span>
@@ -1180,14 +1239,16 @@
               + Add Bridal Work Photo(s)
               <input id="inv-work-photos-input" type="file" accept="image/*" multiple class="hidden" />
             </label>
+            <button id="inv-work-photos-immich-btn" type="button" class="no-print text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Add from Immich</button>
           </div>
           <div id="inv-work-photos-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </div>
       </div>
 
-      <div class="no-print grid grid-cols-2 sm:flex sm:justify-end gap-2 px-5 py-4 bg-stone-50 border-t border-stone-200 rounded-b-2xl">
+      <div class="no-print grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2 px-5 py-4 bg-stone-50 border-t border-stone-200 rounded-b-2xl">
         <button id="whatsapp-invoice-btn" type="button" class="text-sm font-semibold px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">💬 WhatsApp</button>
         <button id="copy-invoice-btn" type="button" class="text-sm font-semibold px-4 py-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-100">Copy Text</button>
+        <button id="download-customer-invoice-btn" type="button" class="text-sm font-semibold px-4 py-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">Download for Customer</button>
         <button id="print-invoice-btn" type="button" class="text-sm font-semibold px-4 py-2.5 rounded-xl bg-rose-500 text-white hover:bg-rose-600">Print / PDF</button>
         <button id="close-invoice-btn" type="button" class="text-sm font-semibold px-4 py-2.5 rounded-xl bg-stone-900 text-white hover:bg-stone-800">Close</button>
       </div>
@@ -1207,15 +1268,17 @@
               Upload New Logo
               <input id="st-logo-input" type="file" accept="image/*" class="hidden" />
             </label>
+            <button id="st-logo-immich-btn" type="button" class="inline-block text-xs font-semibold px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
           </div>
         </div>
         <div class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2">
-          <p class="text-xs font-bold uppercase text-indigo-800">Immich / Journiv Photo Library Link</p>
-          <p class="text-xs text-stone-500">Save your Journiv / Immich URL so you can open your synced Immich photos directly without using your phone camera roll.</p>
-          <div class="flex gap-2">
-            <input id="st-immich-url" type="url" placeholder="https://journiv.yourdomain.com or https://immich.yourdomain.com" class="flex-1 min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
-            <a id="st-open-immich-link" href="#" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">Open</a>
-          </div>
+          <p class="text-xs font-bold uppercase text-indigo-800">Immich Photo Library</p>
+          <p class="text-xs text-stone-500">The operator-approved server URL is fixed. Your read-only API key is stored on this server, never in browser storage or dataset exports.</p>
+          <p class="text-xs text-stone-500">Timeline photos need a read-only API key with asset.read and asset.view permissions.</p>
+          <input id="st-immich-api-url" type="url" readonly class="w-full rounded-xl border border-stone-200 bg-stone-100 px-3 py-2 text-sm" />
+          <div class="flex gap-2"><input id="st-immich-api-key" type="password" autocomplete="new-password" placeholder="Read-only API key (blank keeps saved key)" class="flex-1 min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" /><button id="st-save-immich-btn" type="button" class="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Save key</button></div>
+          <div class="flex items-center gap-2"><p id="immich-config-status" class="flex-1 text-xs text-stone-500">Not connected</p><button id="st-test-immich-btn" type="button" class="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700">Test connection</button></div>
+          <div class="flex gap-2"><input id="st-immich-url" type="url" placeholder="Journiv website link (optional)" class="flex-1 min-w-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" /><a id="st-open-immich-link" href="#" target="_blank" rel="noopener noreferrer" class="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Open Journiv</a></div>
         </div>
         <div>
           <label for="st-name" class="block text-sm font-medium text-stone-600 mb-1">Studio Name</label>
@@ -1237,6 +1300,7 @@
           <div>
             <label for="st-upi" class="block text-sm font-medium text-stone-600 mb-1">Studio UPI ID</label>
             <input id="st-upi" type="text" placeholder="e.g. zuzubeauty@upi" class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+            <p class="mt-1 text-xs text-stone-500">Zuzu reads the UPI ID from your payment QR when possible. Enter the matching UPI ID if your QR cannot be read.</p>
           </div>
           <div>
             <label for="st-gstin" class="block text-sm font-medium text-stone-600 mb-1">Studio GST Number (GSTIN)</label>
@@ -1256,7 +1320,8 @@
               📷 Upload QR Image
               <input id="st-qr-input" type="file" accept="image/*" class="hidden" />
             </label>
-            <button id="st-qr-clear-btn" type="button" class="hidden text-xs font-semibold px-2.5 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50">Remove QR</button>
+            <button id="st-qr-immich-btn" type="button" class="inline-block text-xs font-semibold px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
+            <button id="st-qr-clear-btn type="button" class="hidden text-xs font-semibold px-2.5 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50">Remove QR</button>
           </div>
         </div>
 
@@ -1302,7 +1367,36 @@
     </div>
   </div>
 
-  <script>
+  <div id="immich-shared-picker" class="hidden fixed inset-0 z-[70] bg-stone-900/60 p-3 sm:p-6 flex items-center justify-center">
+    <div role="dialog" aria-modal="true" aria-labelledby="immich-shared-title" class="flex flex-col gap-3 bg-white rounded-2xl shadow-xl border border-indigo-100 w-full max-w-3xl max-h-[92vh] p-4 sm:p-6">
+      <div class="flex shrink-0 items-start justify-between gap-3">
+        <div><h2 id="immich-shared-title" class="text-lg font-bold text-stone-900">Immich Timeline</h2><p id="immich-shared-mode" class="text-xs text-stone-500"></p></div>
+        <button id="immich-shared-close-btn" type="button" class="rounded-xl border px-3 py-2 text-sm font-semibold">Close</button>
+      </div>
+      <p id="immich-shared-status" class="text-sm text-stone-600 empty:hidden" role="status"></p>
+      <button id="immich-shared-retry-btn" type="button" class="hidden self-start rounded-lg border bg-white px-3 py-2 text-xs font-semibold">Try again</button>
+      <div id="immich-shared-assets-grid" class="min-h-0 overflow-y-auto space-y-4"></div>
+      <div class="flex shrink-0 items-center justify-between gap-2">
+        <button id="immich-shared-prev-btn" type="button" disabled class="rounded-lg border bg-white px-3 py-2 text-xs disabled:opacity-40">← Newer</button>
+        <span id="immich-shared-page-label" class="text-xs text-stone-500">Page 1</span>
+        <button id="immich-shared-next-btn" type="button" disabled class="rounded-lg border bg-white px-3 py-2 text-xs disabled:opacity-40">Older →</button>
+      </div>
+      <button id="immich-shared-choose-btn" type="button" disabled class="w-full shrink-0 rounded-xl bg-indigo-600 px-3 py-3 text-sm font-semibold text-white disabled:opacity-40">Use selected photos</button>
+    </div>
+  </div>
+
+  <div id="server-auth-gate" class="hidden fixed inset-0 z-[100] bg-stone-900/70 p-4 flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-sm p-6 space-y-4">
+      <div><h2 class="text-xl font-bold text-stone-900">Sign in to Zuzu</h2><p class="text-sm text-stone-500 mt-1">Use the server username and password configured for this app to enable syncing.</p></div>
+      <form id="server-auth-form" class="space-y-3">
+        <input id="server-auth-username" type="text" autocomplete="username" placeholder="Server username" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+        <input id="server-auth-password" type="password" autocomplete="current-password" placeholder="Server password" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+        <p id="server-auth-error" class="hidden text-sm text-red-600"></p>
+        <button id="server-auth-submit" type="submit" class="w-full rounded-xl bg-rose-500 px-4 py-3 font-semibold text-white">Sign in</button>
+      </form>
+    </div>
+  </div>
+<script>
     function addDaysISO(days) {
       const d = new Date();
       d.setDate(d.getDate() + days);
@@ -1462,6 +1556,8 @@
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();
     let pendingNewOrderPhoto = "";
+    let editingEnquiryId = null;
+    let standaloneBookingDraft = null;
     let pendingStudioLogo = "";
     let pendingStudioQr = "";
     let statementFilter = "all";
@@ -1544,8 +1640,13 @@
     });
 
     async function saveState() {
+      if (!_sessionCsrfToken) await refreshSessionMeta();
       setSyncBadge("● Saving...", "saving");
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (_serverAuthRequired && !_serverAuthenticated) {
+        setSyncBadge("● Local saved · Sign in to sync", "offline");
+        return;
+      }
       if (!navigator.onLine) {
         setSyncBadge("● Offline — Saved locally (Pending sync)", "offline");
         return;
@@ -1575,6 +1676,12 @@
         const res = await fetch("/api/data");
         if (res.ok) {
           const serverData = await res.json();
+          const hasLocalSnapshot = (() => { try { return !!localStorage.getItem(STORAGE_KEY); } catch (e) { return false; } })();
+          if (serverData && Array.isArray(serverData.orders) && serverData.orders.length === 0 && hasLocalSnapshot && Array.isArray(state.orders) && state.orders.length) {
+            setSyncBadge("● Local bookings retained · they sync on the next save", "offline");
+            renderAll();
+            return;
+          }
           if (serverData && Array.isArray(serverData.orders)) {
             const previousPackages = EXTRA_PACKAGE_OPTIONS;
             state = { ...structuredClone(defaultState), ...serverData };
@@ -1864,6 +1971,7 @@
         });
       }
       eventDaysContainer.appendChild(row);
+      return row;
     }
 
     document.getElementById("add-event-day-btn").addEventListener("click", () => addEventDayRow());
@@ -1894,6 +2002,76 @@
       document.getElementById("kpi-balance").textContent = formatINR(totalBalance);
     }
 
+    const calendarDayChooser = document.getElementById("calendar-day-chooser");
+
+    function openCalendarDayChooser(date, items) {
+      calendarDayChooser.dataset.date = date;
+      document.getElementById("calendar-day-title").textContent = new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric"
+      });
+
+      const list = document.getElementById("calendar-day-items");
+      list.replaceChildren();
+      for (const item of items) {
+        const row = document.createElement("li");
+        const label = [item.time, item.label].filter(Boolean).join(" · ");
+        if (item.type === "order" || item.type === "followup") {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "w-full rounded-lg bg-stone-50 px-3 py-2 text-left text-sm font-semibold text-stone-800 hover:bg-stone-100";
+          button.textContent = (item.type === "order" ? "💄 Open booking · " : "🗨️ Open follow-up · ") + label;
+          button.addEventListener("click", () => {
+            calendarDayChooser.close();
+            if (item.type === "followup") {
+              openEnquiryFollowUp(item.enquiryId);
+              return;
+            }
+            state.activeOrderId = item.orderId;
+            saveState();
+            switchTab("orders");
+          });
+          row.append(button);
+        } else {
+          const icons = { appointment: "🗓️ ", reminder: "⏰ ", radicale: "📅 " };
+          row.className = "px-3 py-1.5 text-sm text-stone-600";
+          row.textContent = (icons[item.type] || "") + label;
+        }
+        list.append(row);
+      }
+      document.getElementById("calendar-day-existing").classList.toggle("hidden", !items.length);
+      calendarDayChooser.showModal();
+    }
+
+    calendarDayChooser.addEventListener("click", (event) => {
+      if (event.target === calendarDayChooser) {
+        calendarDayChooser.close();
+        return;
+      }
+      const action = event.target.closest("[data-calendar-action]")?.dataset.calendarAction;
+      if (!action) return;
+      const date = calendarDayChooser.dataset.date;
+      calendarDayChooser.close();
+      if (action === "booking") {
+        switchTab("new-order");
+        const dateFields = Array.from(eventDaysContainer.querySelectorAll(".ev-date"));
+        if (!dateFields.some((field) => field.value === date)) {
+          const emptyField = dateFields.find((field) => !field.value);
+          if (emptyField) {
+            emptyField.value = date;
+            emptyField.dispatchEvent(new Event("change", { bubbles: true }));
+          } else {
+            addEventDayRow(date);
+          }
+        }
+        document.getElementById("order-name").focus();
+        return;
+      }
+      switchTab("appt-reminder");
+      document.getElementById("entry-kind").value = action;
+      document.getElementById("entry-date").value = date;
+      document.getElementById("entry-title").focus();
+    });
+
     function renderCalendar() {
       const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
       document.getElementById("cal-month-title").textContent = `${monthNames[calMonth]} ${calYear}`;
@@ -1923,10 +2101,21 @@
         if (!dayMap[ap.date]) dayMap[ap.date] = [];
         dayMap[ap.date].push({ type: "appointment", label: ap.title, time: ap.time || "" });
       });
+      const followUps = (state.enquiries || []).filter((lead) =>
+        normalizeEnquiryStage(lead) === "Follow-up" && lead.followUpDate
+      );
+      const scheduledReminderIds = new Set(followUps.map((lead) => getEnquiryReminder(lead)?.id).filter(Boolean));
       (state.reminders || []).forEach((rm) => {
         if (!rm.date) return;
+        if (scheduledReminderIds.has(rm.id)) return;
+        if (rm.status === "COMPLETED" && String(rm.uid || "").startsWith("zuzu-enq-")) return;
         if (!dayMap[rm.date]) dayMap[rm.date] = [];
         dayMap[rm.date].push({ type: "reminder", label: rm.summary, time: rm.time || "", done: rm.status === "COMPLETED" });
+      });
+      followUps.forEach((lead) => {
+        const date = lead.followUpDate;
+        if (!dayMap[date]) dayMap[date] = [];
+        dayMap[date].push({ type: "followup", enquiryId: lead.id, label: lead.name, time: lead.followUpTime || "" });
       });
 
       for (let i = 0; i < firstDay; i++) {
@@ -1943,6 +2132,7 @@
         const hasBooking = items.some((it) => it.type === "order" || it.type === "radicale");
         const hasAppt = items.some((it) => it.type === "appointment");
         const hasRem = items.some((it) => it.type === "reminder");
+        const hasFollowUp = items.some((it) => it.type === "followup");
 
         let cellTheme = "border-stone-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40";
         let numTheme = "text-stone-800";
@@ -1955,6 +2145,9 @@
         } else if (hasRem) {
           cellTheme = "border-amber-300 bg-amber-50 hover:bg-amber-100";
           numTheme = "text-amber-800";
+        } else if (hasFollowUp) {
+          cellTheme = "border-violet-300 bg-violet-50 hover:bg-violet-100";
+          numTheme = "text-violet-800";
         } else if (isToday) {
           cellTheme = "border-emerald-400 bg-emerald-50/70 hover:bg-emerald-100";
           numTheme = "text-emerald-700";
@@ -1970,32 +2163,30 @@
         if (hasRem) {
           iconBadges.push('<span class="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500 text-white text-xs sm:text-sm shadow-sm" title="Reminder / Task">⏰</span>');
         }
+        if (hasFollowUp) {
+          iconBadges.push('<span class="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-violet-600 text-white text-xs sm:text-sm shadow-sm" data-followup-icon title="Enquiry follow-up">📞</span>');
+        }
 
         const cell = document.createElement("button");
         cell.type = "button";
+        cell.dataset.calendarDate = iso;
         cell.title = items.length ? items.map((it) => it.label).join(" | ") : `Available (${iso})`;
         cell.className = `min-h-[66px] sm:min-h-[82px] p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-1 shadow-sm ${cellTheme}`;
 
         cell.innerHTML = `
           <span class="text-sm sm:text-base font-bold leading-none ${numTheme}">${d}</span>
-          <div class="flex items-center justify-center gap-1 min-h-[26px]">
+          <div class="flex flex-wrap items-center justify-center gap-1 min-h-[26px]">
             ${iconBadges.length ? iconBadges.join("") : '<span class="w-6 h-6 rounded-lg border border-dashed border-stone-300 bg-white/60"></span>'}
           </div>
         `;
 
-        cell.addEventListener("click", () => {
-          const firstOrder = items.find((it) => it.type === "order");
-          if (firstOrder) {
-            state.activeOrderId = firstOrder.orderId;
-            saveState();
-            switchTab("orders");
-            renderAll();
-          } else {
-            eventDaysContainer.innerHTML = "";
-            addEventDayRow(iso);
-            switchTab("new-order");
-            showToast(`Selected ${iso} for new booking`);
+        cell.addEventListener("click", (event) => {
+          const followUpItems = items.filter((item) => item.type === "followup");
+          if (event.target.closest("[data-followup-icon]") && followUpItems.length === 1) {
+            openEnquiryFollowUp(followUpItems[0].enquiryId);
+            return;
           }
+          openCalendarDayChooser(iso, items);
         });
 
         grid.appendChild(cell);
@@ -2011,7 +2202,10 @@
           }
         });
       });
-      upcoming.sort((a, b) => a.date.localeCompare(b.date));
+      followUps.filter((lead) => lead.followUpDate >= todayIso).forEach((lead) => {
+        upcoming.push({ date: lead.followUpDate, time: lead.followUpTime || "", enquiry: lead });
+      });
+      upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
       if (upcoming.length === 0) {
         upList.innerHTML = '<p class="text-sm text-stone-400">No upcoming events. Tap any date above to add one!</p>';
@@ -2019,6 +2213,15 @@
       }
 
       upcoming.forEach((u) => {
+        if (u.enquiry) {
+          const followUp = document.createElement("button");
+          followUp.type = "button";
+          followUp.className = "w-full text-left p-3.5 rounded-xl border border-violet-200 bg-violet-50 text-sm font-semibold text-violet-900";
+          followUp.textContent = `📞 ${u.date}${u.time ? " • " + u.time : ""} — Follow-up with ${u.enquiry.name}`;
+          followUp.addEventListener("click", () => openEnquiryFollowUp(u.enquiry.id));
+          upList.appendChild(followUp);
+          return;
+        }
         const mapUrl = getGoogleMapsUrl(u.location);
         const row = document.createElement("div");
         row.className = "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-3.5 rounded-xl border border-stone-200 bg-stone-50/50";
@@ -2185,6 +2388,12 @@
       document.getElementById("active-order-title").textContent = order.name;
       document.getElementById("active-order-meta").textContent =
         `${evs.length} event day(s)${order.syncedToRadicale ? " • Synced 2-way with Radicale" : ""}`;
+      const addressLink = document.getElementById("active-order-address");
+      if (addressLink) {
+        addressLink.textContent = order.address ? "📍 " + order.address : "";
+        addressLink.href = order.address ? getGoogleMapsUrl(order.address) : "#";
+        addressLink.classList.toggle("hidden", !order.address);
+      }
 
       const phoneWrap = document.getElementById("active-order-phone-wrap");
       const bookingPwaUrl = `${window.location.origin}${window.location.pathname}?bookingId=${encodeURIComponent(order.id)}`;
@@ -2833,6 +3042,8 @@
       const order = state.orders.find((o) => o.id === state.activeOrderId);
       if (!order) return;
       document.getElementById("edit-cust-name").value = order.name || "";
+      document.getElementById("edit-cust-address").value = order.address || "";
+      syncEditCustomerAddressMapLink();
       document.getElementById("edit-cust-phone").value = order.phone || "";
       editCustDaysContainer.innerHTML = "";
       const evs = getOrderEvents(order);
@@ -2852,6 +3063,7 @@
       const order = state.orders.find((o) => o.id === state.activeOrderId);
       if (!order) return;
       order.name = document.getElementById("edit-cust-name").value.trim() || order.name;
+      order.address = document.getElementById("edit-cust-address").value.trim();
       order.phone = document.getElementById("edit-cust-phone").value.trim();
       const updatedEvents = Array.from(editCustDaysContainer.children).map((row) => ({
         date: row.querySelector(".ec-date")?.value || "",
@@ -3783,9 +3995,7 @@
         return;
       }
 
-      const t = getOrderTotals(order);
-      const g = getGstBreakdown(order, t.total);
-      const bal = Math.max(0, g.grandTotal - t.paid);
+      const { paid, gst, balance } = getInvoiceTotals(order);
       const evs = getOrderEvents(order);
 
       body.innerHTML = `
@@ -3805,12 +4015,19 @@
           <p class="font-bold text-stone-900">${escapeHtml(order.packageName || "Makeup Package")}</p>
           ${order.packageNotes ? `<p class="text-sm text-stone-600">${escapeHtml(order.packageNotes)}</p>` : ""}
           <div class="grid grid-cols-3 gap-2 pt-2 text-center">
-            <div class="p-2.5 rounded-xl bg-stone-50"><p class="text-xs text-stone-500">Total</p><p class="font-bold text-stone-900">${formatINR(g.grandTotal)}</p></div>
-            <div class="p-2.5 rounded-xl bg-emerald-50"><p class="text-xs text-emerald-700">Paid</p><p class="font-bold text-emerald-700">${formatINR(t.paid)}</p></div>
-            <div class="p-2.5 rounded-xl bg-amber-50"><p class="text-xs text-amber-700">Balance</p><p class="font-bold text-amber-700">${formatINR(bal)}</p></div>
+            <div class="p-2.5 rounded-xl bg-stone-50"><p class="text-xs text-stone-500">Total</p><p class="font-bold text-stone-900">${formatINR(gst.grandTotal)}</p></div>
+            <div class="p-2.5 rounded-xl bg-emerald-50"><p class="text-xs text-emerald-700">Paid</p><p class="font-bold text-emerald-700">${formatINR(paid)}</p></div>
+            <div class="p-2.5 rounded-xl bg-amber-50"><p class="text-xs text-amber-700">Balance</p><p class="font-bold text-amber-700">${formatINR(balance)}</p></div>
           </div>
         </div>
+        <div data-customer-invoice-payment></div>
       `;
+      const paymentArea = body.querySelector("[data-customer-invoice-payment]");
+      void resolveInvoiceUpiId(state.studio).then((upiId) => {
+        if (!paymentArea.isConnected) return;
+        paymentArea.innerHTML = getInvoicePaymentMarkup(order, balance, upiId);
+        bindInvoicePaymentAmount(paymentArea.firstElementChild);
+      });
     }
 
 
@@ -3835,31 +4052,60 @@
     document.getElementById("qa-expense-btn")?.addEventListener("click", () => switchTab("staff"));
     document.getElementById("hub-see-all-cal-btn")?.addEventListener("click", () => switchTab("calendar"));
 
-    const ENQUIRY_STAGES_EXTRA = [
-      "New Enquiry",
-      "Quotation Sent",
-      "Follow-up",
-      "Advance Received",
-      "Confirmed",
-      "Completed"
-    ];
+    const ENQUIRY_STAGES = ["New Enquiry", "Follow-up", "Confirmed"];
     let activeEnquiryStageFilter = "ALL";
 
     function normalizeEnquiryStage(lead) {
-      if (lead && lead.stage && ENQUIRY_STAGES_V24.includes(lead.stage)) return lead.stage;
-      return lead && lead.done ? "Completed" : "New Enquiry";
+      if (lead?.done || lead?.stage === "Completed") return "Completed";
+      if (lead?.stage === "Quotation Sent" || lead?.stage === "Advance Received") return "Follow-up";
+      return ENQUIRY_STAGES.includes(lead?.stage) ? lead.stage : "New Enquiry";
     }
 
     function getEnquiryStageBadgeClass(stage) {
       const map = {
         "New Enquiry": "bg-sky-100 text-sky-800 border-sky-200",
-        "Quotation Sent": "bg-indigo-100 text-indigo-800 border-indigo-200",
         "Follow-up": "bg-amber-100 text-amber-800 border-amber-200",
-        "Advance Received": "bg-emerald-100 text-emerald-800 border-emerald-200",
         "Confirmed": "bg-rose-100 text-rose-800 border-rose-200",
         "Completed": "bg-stone-200 text-stone-800 border-stone-300"
       };
       return map[stage] || "bg-stone-100 text-stone-700 border-stone-200";
+    }
+
+    function findEnquiry(id) {
+      return (state.enquiries || []).find((lead) => String(lead.id) === String(id));
+    }
+
+    function getEnquiryReminder(lead) {
+      const legacyUid = `zuzu-${lead.id}@zuzubeautystudio.local`;
+      return (state.reminders || []).find((reminder) =>
+        lead.reminderId ? reminder.id === lead.reminderId : reminder.uid === legacyUid
+      );
+    }
+
+    function updateEnquiryReminder(lead, close = false) {
+      const previous = getEnquiryReminder(lead);
+      if (close || !lead.followUpDate) {
+        if (!previous || previous.status === "COMPLETED") return;
+        previous.status = "COMPLETED";
+        return previous;
+      }
+      if (!previous && state.workflows?.autoFollowUp === false) return;
+
+      const summary = `${normalizeEnquiryStage(lead)}: ${lead.name}${lead.phone ? " (" + lead.phone + ")" : ""}`;
+      const time = lead.followUpTime || "";
+      if (previous?.status === "NEEDS-ACTION" && previous.summary === summary && previous.date === lead.followUpDate && previous.time === time) return;
+
+      const reminder = previous || {
+        id: `rem-${lead.id}`,
+        uid: `zuzu-${lead.id}@zuzubeautystudio.local`
+      };
+      reminder.summary = summary;
+      reminder.date = lead.followUpDate;
+      reminder.time = time;
+      reminder.status = "NEEDS-ACTION";
+      lead.reminderId = reminder.id;
+      if (!previous) (state.reminders ||= []).push(reminder);
+      return reminder;
     }
 
     document.getElementById("quick-enquiry-form")?.addEventListener("submit", async (e) => {
@@ -3868,42 +4114,30 @@
       const phone = document.getElementById("enq-phone").value.trim();
       const eventDate = document.getElementById("enq-event-date").value;
       const quoteAmt = Number(document.getElementById("enq-quote-amt")?.value || 0);
-      const stage = document.getElementById("enq-stage")?.value || "New Enquiry";
       const notes = (document.getElementById("enq-notes")?.value || "").trim();
       if (!name) return;
       if (!Array.isArray(state.enquiries)) state.enquiries = [];
-      const followUpDate = addDaysISO(2);
       const lead = {
         id: "enq-" + Date.now(),
         name,
         phone,
         eventDate,
         quoteAmt,
-        stage,
+        stage: "New Enquiry",
         notes,
-        followUpDate,
-        done: stage === "Completed"
+        followUpDate: addDaysISO(2),
+        followUpTime: "10:30",
+        done: false
       };
       state.enquiries.unshift(lead);
 
-      if (state.workflows?.autoFollowUp !== false) {
-        if (!Array.isArray(state.reminders)) state.reminders = [];
-        const rem = {
-          id: "rem-" + Date.now(),
-          uid: `zuzu-enq-${Date.now()}@zuzubeautystudio.local`,
-          summary: `${stage}: ${name}${phone ? " (" + phone + ")" : ""}`,
-          date: followUpDate,
-          time: "10:30",
-          status: "NEEDS-ACTION"
-        };
-        state.reminders.push(rem);
-        await pushTaskToRadicale(rem);
-      }
-      await triggerN8nWorkflow("new_enquiry", lead);
+      const reminder = updateEnquiryReminder(lead);
       e.target.reset();
-      await saveState();
       renderAll();
-      showToast(`Saved "${name}" under ${stage}`);
+      showToast(`Saved enquiry for "${name}"`);
+      await saveState();
+      if (reminder) void pushTaskToRadicale(reminder);
+      await triggerN8nWorkflow("new_enquiry", lead);
     });
 
     function renderStudioHub() {
@@ -3958,7 +4192,9 @@
 
       const pendingPaymentsCount = state.orders.filter((o) => getOrderTotals(o).balance > 0).length;
       const lowProductsCount = (state.inventory || []).filter((it) => Number(it.qty) <= Number(it.minQty || 1)).length;
-      const openEnquiriesCount = (state.enquiries || []).filter((e) => normalizeEnquiryStage(e) !== 'Completed').length;
+      const openEnquiriesCount = (state.enquiries || []).filter((e) =>
+        ["New Enquiry", "Follow-up"].includes(normalizeEnquiryStage(e))
+      ).length;
       const vanityKitsCount = Object.values(state.vanityPacks || {}).filter((arr) => Array.isArray(arr) && arr.length > 0).length;
       const totalActionItems = pendingPaymentsCount + lowProductsCount + openEnquiriesCount + vanityKitsCount;
 
@@ -3985,10 +4221,10 @@
       const allLeads = state.enquiries || [];
       if (stageBar) {
         const counts = { ALL: allLeads.length };
-        ENQUIRY_STAGES_V24.forEach((st) => {
+        ENQUIRY_STAGES.forEach((st) => {
           counts[st] = allLeads.filter((x) => normalizeEnquiryStage(x) === st).length;
         });
-        const pills = ["ALL", ...ENQUIRY_STAGES_V24].map((st) => {
+        const pills = ["ALL", ...ENQUIRY_STAGES].map((st) => {
           const isSel = activeEnquiryStageFilter === st;
           const label = st === "ALL" ? `All (${counts.ALL})` : `${st} (${counts[st]})`;
           return `<button type="button" data-enq-filter="${escapeHtml(st)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${isSel ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-stone-700 border-stone-200 hover:bg-indigo-50"}">${escapeHtml(label)}</button>`;
@@ -4009,8 +4245,7 @@
         enqListEl.innerHTML = filteredLeads.length
           ? filteredLeads.map((l) => {
             const st = normalizeEnquiryStage(l);
-            const stIdx = ENQUIRY_STAGES_V24.indexOf(st);
-            const nextSt = stIdx >= 0 && stIdx < ENQUIRY_STAGES_V24.length - 1 ? ENQUIRY_STAGES_V24[stIdx + 1] : null;
+            const canEdit = st !== "Completed" && !l.bookingId;
             return `
             <div class="p-3 rounded-xl border border-indigo-100 bg-white space-y-2 text-xs">
               <div class="flex flex-wrap items-start justify-between gap-2">
@@ -4022,13 +4257,11 @@
                   <p class="text-[11px] text-stone-500 mt-0.5">${l.phone ? escapeHtml(l.phone) : "No phone"}${l.eventDate ? " · Event: " + escapeHtml(l.eventDate) : ""}${Number(l.quoteAmt || 0) > 0 ? " · Quote: " + formatINR(l.quoteAmt) : ""}${l.followUpDate ? " · Follow-up: " + escapeHtml(l.followUpDate) : ""}</p>
                   ${l.notes ? `<p class="text-[11px] text-stone-600 mt-0.5">${escapeHtml(l.notes)}</p>` : ""}
                 </div>
-                <select data-enq-stage-sel="${escapeHtml(l.id)}" class="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-[11px] font-semibold">
-                  ${ENQUIRY_STAGES_V24.map((opt) => `<option value="${escapeHtml(opt)}" ${opt === st ? "selected" : ""}>${escapeHtml(opt)}</option>`).join("")}
-                </select>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-100">
-                ${nextSt ? `<button type="button" data-enq-next="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700">→ ${escapeHtml(nextSt)}</button>` : ""}
-                <button type="button" data-enq-convert="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100">✨ Convert to Booking</button>
+                ${canEdit ? `<button type="button" data-enq-followup="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700">📞 ${st === "New Enquiry" ? "Follow Up" : "Open Follow-up"}</button>` : ""}
+                ${st === "Follow-up" ? `<button type="button" data-enq-confirm="${escapeHtml(l.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100">Confirm &amp; Move to Booking</button>` : ""}
+                ${l.bookingId ? `<button type="button" data-enq-booking="${escapeHtml(l.bookingId)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100">Open Booking</button>` : ""}
                 <button type="button" data-enq-del="${escapeHtml(l.id)}" class="px-2 py-1 rounded-lg text-red-600 font-semibold hover:bg-red-50 ml-auto">Remove</button>
               </div>
             </div>
@@ -4036,76 +4269,27 @@
           }).join("")
           : '<p class="text-xs text-stone-400">No enquiries in this stage.</p>';
 
-        enqListEl.querySelectorAll("[data-enq-stage-sel]").forEach((sel) => {
-          sel.addEventListener("change", () => {
-            const item = (state.enquiries || []).find((x) => x.id === sel.dataset.enqStageSel);
-            if (!item) return;
-            item.stage = sel.value;
-            if (sel.value === "Confirmed") {
-              handleEnquiryConfirmedFlow(item);
-              return;
-            }
-            saveState();
-            renderAll();
-            showToast(`Moved "${item.name}" to ${sel.value}`);
-          });
+        enqListEl.querySelectorAll("[data-enq-followup]").forEach((button) => {
+          button.addEventListener("click", () => openEnquiryFollowUp(button.dataset.enqFollowup));
         });
 
-        enqListEl.querySelectorAll("[data-enq-next]").forEach((b) => {
-          b.addEventListener("click", () => {
-            const item = (state.enquiries || []).find((x) => x.id === b.dataset.enqNext);
-            if (!item) return;
-            const cur = normalizeEnquiryStage(item);
-            const idx = ENQUIRY_STAGES_V24.indexOf(cur);
-            if (idx >= 0 && idx < ENQUIRY_STAGES_V24.length - 1) {
-              const nextVal = ENQUIRY_STAGES_V24[idx + 1];
-              item.stage = nextVal;
-              if (nextVal === "Confirmed") {
-                handleEnquiryConfirmedFlow(item);
-                return;
-              }
-              saveState();
-              renderAll();
-              showToast(`Stage updated: ${nextVal}`);
-            }
-          });
+        enqListEl.querySelectorAll("[data-enq-confirm]").forEach((button) => {
+          button.addEventListener("click", () => confirmEnquiryBooking(findEnquiry(button.dataset.enqConfirm)));
         });
 
-        enqListEl.querySelectorAll("[data-enq-convert]").forEach((b) => {
-          b.addEventListener("click", () => {
-            const item = (state.enquiries || []).find((x) => x.id === b.dataset.enqConvert);
-            if (!item) return;
-            item.stage = "Confirmed";
-            const newOrd = {
-              id: Date.now(),
-              name: item.name,
-              phone: item.phone || "",
-              photo: "",
-              notes: item.notes || "Converted from Enquiry",
-              personalDetails: {},
-              date: item.eventDate || "",
-              events: item.eventDate ? [{ date: item.eventDate, time: "", location: "" }] : [],
-              packageName: "Custom Package",
-              packageNotes: item.notes || "",
-              packagePrice: Number(item.quoteAmt || 0),
-              payments: [],
-              blocked: !!item.eventDate,
-              syncedToRadicale: false
-            };
-            state.orders.unshift(newOrd);
-            state.activeOrderId = newOrd.id;
-            saveState();
-            renderAll();
-            switchTab("orders");
-            showToast(`Converted "${item.name}" to Booking!`);
-          });
+        enqListEl.querySelectorAll("[data-enq-booking]").forEach((button) => {
+          button.addEventListener("click", () => openEnquiryBooking(button.dataset.enqBooking));
         });
 
-        enqListEl.querySelectorAll("[data-enq-del]").forEach((b) => {
-          b.addEventListener("click", () => {
-            state.enquiries = (state.enquiries || []).filter((x) => x.id !== b.dataset.enqDel);
-            saveState();
+        enqListEl.querySelectorAll("[data-enq-del]").forEach((button) => {
+          button.addEventListener("click", async () => {
+            const item = findEnquiry(button.dataset.enqDel);
+            if (!item) return;
+            const reminder = updateEnquiryReminder(item, true);
+            state.enquiries = state.enquiries.filter((lead) => lead !== item);
             renderAll();
+            await saveState();
+            if (reminder) void pushTaskToRadicale(reminder);
           });
         });
       }
@@ -4306,17 +4490,22 @@
       });
     }
 
-    function addLookPhotoEntry(order, url, category, caption) {
-      if (!order || !url) return;
+    function addLookPhotoEntries(order, urls, category, caption) {
+      if (!order || !urls.length) return;
       if (!Array.isArray(order.lookPhotos)) order.lookPhotos = [];
-      order.lookPhotos.unshift({
+      order.lookPhotos.unshift(...urls.map((url) => ({
         id: "lk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
         url,
         category: LOOK_CATEGORIES.includes(category) ? category : "Inspiration",
         caption: caption || ""
-      });
+      })));
       saveState();
-      renderBridalLookGallery(order);
+      if (order.id === state.activeOrderId) renderBridalLookGallery(order);
+    }
+
+    function addLookPhotoEntry(order, url, category, caption) {
+      if (!order || !url) return;
+      addLookPhotoEntries(order, [url], category, caption);
       showToast(`Saved ${category} photo!`);
     }
 
@@ -4374,15 +4563,362 @@
       if (urlInp) urlInp.value = "";
     });
 
-    document.getElementById("open-immich-for-look-btn")?.addEventListener("click", () => {
-      const target = (state.studio?.immichUrl || "").trim();
-      if (target) {
-        window.open(target, "_blank", "noopener,noreferrer");
-      } else {
-        document.getElementById("edit-studio-btn")?.click();
-        showToast("Set your Journiv / Immich URL in Studio / Logo settings.");
+
+
+
+    async function loadImmichSettings(){try{const r=await fetch("/api/immich/config",{credentials:"same-origin"});if(!r.ok)return;const c=await r.json();document.getElementById("st-immich-api-url").value=c.baseUrl||"";document.getElementById("immich-config-status").textContent=c.configured?"Read-only key saved on this server.":"No API key saved.";}catch(e){}}
+    document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}if (!_sessionCsrfToken) await refreshSessionMeta();if (_serverAuthRequired && !_serverAuthenticated) { showToast("Sign in to Zuzu before saving Immich settings."); return; }const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
+    document.getElementById("st-test-immich-btn")?.addEventListener("click",testImmich);
+    async function testImmich() {
+      const status = document.getElementById("immich-config-status");
+      status.textContent = "Checking Immich timeline access…";
+      try {
+        const response = await fetch("/api/immich/test", { credentials: "same-origin" });
+        const result = await response.json();
+        if (!response.ok || !result.connected) {
+          status.textContent = immichTimelineError(result, response.status);
+          return;
+        }
+        status.textContent = "Connected. Timeline photos are available.";
+        showToast("Immich connected.");
+      } catch {
+        status.textContent = "Could not reach the Zuzu server. Try again.";
+      }
+    }
+
+    function syncEditCustomerAddressMapLink() {
+      const input=document.getElementById("edit-cust-address"),link=document.getElementById("edit-cust-address-map-link");
+      if(!input||!link)return;const value=input.value.trim();link.href=getGoogleMapsUrl(value)||"#";link.classList.toggle("hidden",!value);
+    }
+    document.getElementById("edit-cust-address")?.addEventListener("input",syncEditCustomerAddressMapLink);
+
+    function syncBookingAddressMapLink() {
+      const input=document.getElementById("order-address"), link=document.getElementById("order-address-map-link");
+      if(!input||!link)return; const value=input.value.trim(); link.href=getGoogleMapsUrl(value)||"#"; link.classList.toggle("hidden",!value);
+    }
+    document.getElementById("order-address")?.addEventListener("input",syncBookingAddressMapLink);
+    const immichPickerModal = document.getElementById("immich-shared-picker");
+    const immichPickerGrid = document.getElementById("immich-shared-assets-grid");
+    const immichPickerStatus = document.getElementById("immich-shared-status");
+    const immichPickerRetry = document.getElementById("immich-shared-retry-btn");
+    const immichPickerClose = document.getElementById("immich-shared-close-btn");
+    const immichPickerPrevious = document.getElementById("immich-shared-prev-btn");
+    const immichPickerNext = document.getElementById("immich-shared-next-btn");
+    const immichPickerChoose = document.getElementById("immich-shared-choose-btn");
+    const immichDateFormatter = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "UTC" });
+    let currentImmichPicker = null;
+
+    function immichTimelineError(result, status) {
+      if (status === 401) return "Sign in to Zuzu to browse Immich photos.";
+      if (result.error === "immich_not_configured") return "Save your Immich API key in Studio Settings first.";
+      const upstreamStatus = result.upstreamStatus || result.status;
+      if (upstreamStatus === 401 || upstreamStatus === 403) {
+        return "Check the saved Immich API key and its asset.read and asset.view permissions.";
+      }
+      return "Could not load Immich photos. Check the server and try again.";
+    }
+
+    function updateImmichPickerControls(picker) {
+      const disabled = picker.loading || picker.importing;
+      immichPickerPrevious.disabled = disabled || picker.page <= 1;
+      immichPickerNext.disabled = disabled || !picker.hasMore;
+      immichPickerChoose.disabled = disabled || !picker.selected.size;
+      immichPickerClose.disabled = picker.importing;
+      immichPickerChoose.textContent = picker.importing
+        ? "Importing photos…"
+        : picker.selected.size ? "Use selected photos (" + picker.selected.size + ")" : "Use selected photos";
+      document.getElementById("immich-shared-page-label").textContent = "Page " + picker.page;
+    }
+
+    function openSharedImmichPicker({ multiple = false, onSelect }) {
+      if (currentImmichPicker) return;
+      const picker = {
+        multiple,
+        onSelect,
+        selected: new Set(),
+        cursors: new Map(),
+        trigger: document.activeElement,
+        page: 1,
+        hasMore: false,
+        retryPage: 1,
+        loading: false,
+        importing: false
+      };
+      currentImmichPicker = picker;
+      document.getElementById("immich-shared-mode").textContent = multiple
+        ? "Newest first. Select up to 12 photos."
+        : "Newest first. Select one photo.";
+      immichPickerGrid.replaceChildren();
+      immichPickerModal.classList.remove("hidden");
+      immichPickerClose.focus();
+      loadSharedImmichPage(picker, 1);
+    }
+
+    function closeSharedImmichPicker() {
+      const picker = currentImmichPicker;
+      if (!picker || picker.importing) return;
+      immichPickerModal.classList.add("hidden");
+      currentImmichPicker = null;
+      picker.trigger?.focus();
+    }
+
+    function renderImmichTimeline(picker, assets) {
+      const sections = document.createDocumentFragment();
+      let previousDate;
+      let grid;
+      for (const asset of assets) {
+        if (asset.date !== previousDate || !grid) {
+          const section = document.createElement("section");
+          const heading = document.createElement("h3");
+          const date = Date.parse(asset.date + "T00:00:00Z");
+          heading.textContent = Number.isNaN(date) ? "Unknown date" : immichDateFormatter.format(date);
+          heading.className = "mb-2 text-sm font-semibold text-stone-700";
+          grid = document.createElement("div");
+          grid.className = "grid grid-cols-3 gap-2 sm:grid-cols-5";
+          section.append(heading, grid);
+          sections.append(section);
+          previousDate = asset.date;
+        }
+        const label = document.createElement("label");
+        label.className = "relative cursor-pointer rounded-lg focus-within:ring-2 focus-within:ring-indigo-500";
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.alt = "";
+        img.src = "/api/immich/thumbnail?id=" + encodeURIComponent(asset.id);
+        img.className = "aspect-square w-full rounded-lg border border-stone-200 bg-stone-100 object-cover";
+        const input = document.createElement("input");
+        input.type = picker.multiple ? "checkbox" : "radio";
+        input.name = "immich-photo";
+        input.className = "absolute right-1.5 top-1.5 h-5 w-5 accent-indigo-600";
+        input.setAttribute("aria-label", "Select Immich photo " + (asset.date || ""));
+        input.checked = picker.selected.has(asset.id);
+        input.addEventListener("change", () => {
+          if (!picker.multiple) picker.selected.clear();
+          if (input.checked && picker.selected.size >= 12) {
+            input.checked = false;
+            immichPickerStatus.textContent = "You can select up to 12 photos.";
+            return;
+          }
+          if (input.checked) picker.selected.add(asset.id);
+          else picker.selected.delete(asset.id);
+          immichPickerStatus.textContent = "";
+          updateImmichPickerControls(picker);
+        });
+        label.append(img, input);
+        grid.append(label);
+      }
+      immichPickerGrid.replaceChildren(sections);
+      immichPickerGrid.scrollTop = 0;
+    }
+
+    async function loadSharedImmichPage(picker, page) {
+      if (picker.loading || picker.importing) return;
+      picker.loading = true;
+      picker.retryPage = page;
+      const params = new URLSearchParams({ page: String(page) });
+      const cursor = picker.cursors.get(page);
+      if (cursor) params.set("cursor", cursor);
+      updateImmichPickerControls(picker);
+      immichPickerStatus.textContent = "Loading timeline photos…";
+      immichPickerRetry.classList.add("hidden");
+      try {
+        const response = await fetch("/api/immich/assets?" + params.toString(), { credentials: "same-origin" });
+        const result = await response.json().catch(() => ({}));
+        if (currentImmichPicker !== picker) return;
+        if (!response.ok) throw new Error(immichTimelineError(result, response.status));
+        const assets = Array.isArray(result.assets) ? result.assets : [];
+        picker.page = page;
+        picker.hasMore = Boolean(result.hasMore);
+        if (result.nextCursor) picker.cursors.set(page + 1, result.nextCursor);
+        else picker.cursors.delete(page + 1);
+        renderImmichTimeline(picker, assets);
+        immichPickerStatus.textContent = assets.length ? "" : "No photos on this page of the Immich timeline.";
+      } catch (error) {
+        if (currentImmichPicker !== picker) return;
+        immichPickerStatus.textContent = error instanceof TypeError
+          ? "Could not reach the Zuzu server. Try again."
+          : error.message;
+        immichPickerRetry.classList.remove("hidden");
+      } finally {
+        picker.loading = false;
+        if (currentImmichPicker === picker) updateImmichPickerControls(picker);
+      }
+    }
+
+    async function compressImmichCopy(id) {
+      const response = await fetch("/api/immich/thumbnail?id=" + encodeURIComponent(id), { credentials: "same-origin" });
+      if (!response.ok) throw new Error("Could not download a selected photo. Check the Immich asset.view permission.");
+      const objectUrl = URL.createObjectURL(await response.blob());
+      try {
+        const image = new Image();
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = () => reject(new Error("Could not read a selected photo."));
+          image.src = objectUrl;
+        });
+        const scale = Math.min(1, 360 / Math.max(image.width, image.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/jpeg", 0.8);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    immichPickerPrevious.addEventListener("click", () => {
+      const picker = currentImmichPicker;
+      if (picker?.page > 1) loadSharedImmichPage(picker, picker.page - 1);
+    });
+    immichPickerNext.addEventListener("click", () => {
+      const picker = currentImmichPicker;
+      if (picker?.hasMore) loadSharedImmichPage(picker, picker.page + 1);
+    });
+    immichPickerRetry.addEventListener("click", () => {
+      const picker = currentImmichPicker;
+      if (picker) loadSharedImmichPage(picker, picker.retryPage);
+    });
+    immichPickerClose.addEventListener("click", closeSharedImmichPicker);
+    immichPickerModal.addEventListener("click", (event) => {
+      if (event.target === immichPickerModal) closeSharedImmichPicker();
+    });
+    immichPickerModal.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeSharedImmichPicker();
+    });
+    immichPickerChoose.addEventListener("click", async () => {
+      const picker = currentImmichPicker;
+      if (!picker || picker.loading || picker.importing || !picker.selected.size) return;
+      picker.importing = true;
+      immichPickerStatus.textContent = "";
+      updateImmichPickerControls(picker);
+      try {
+        const photos = [];
+        for (const id of picker.selected) photos.push(await compressImmichCopy(id));
+        await picker.onSelect(photos);
+        picker.importing = false;
+        closeSharedImmichPicker();
+      } catch (error) {
+        immichPickerStatus.textContent = error.message || "Could not import the selected photos.";
+      } finally {
+        picker.importing = false;
+        if (currentImmichPicker === picker) updateImmichPickerControls(picker);
       }
     });
+
+    document.getElementById("new-order-immich-btn")?.addEventListener("click", () => {
+      const enquiryId = getEditingEnquiry()?.id ?? null;
+      openSharedImmichPicker({ onSelect: (photos) => setBookingFormPhoto(photos[0], enquiryId) });
+    });
+    document.getElementById("active-order-immich-btn")?.addEventListener("click", () => {
+      const orderId = state.activeOrderId;
+      openSharedImmichPicker({ onSelect: (photos) => {
+        const order = state.orders.find((item) => item.id === orderId);
+        if (!order) throw new Error("This booking is no longer available.");
+        order.photo = photos[0];
+        saveState();
+        renderAll();
+        showToast("Updated client photo from Immich.");
+      } });
+    });
+    document.getElementById("open-immich-for-look-btn")?.addEventListener("click", () => {
+      const orderId = state.activeOrderId;
+      const category = document.getElementById("look-photo-category")?.value || "Inspiration";
+      openSharedImmichPicker({ multiple: true, onSelect: (photos) => {
+        const order = state.orders.find((item) => item.id === orderId);
+        if (!order) throw new Error("This booking is no longer available.");
+        addLookPhotoEntries(order, photos, category, "Copied from Immich");
+        showToast("Imported " + photos.length + (photos.length === 1 ? " photo." : " photos."));
+      } });
+    });
+    document.getElementById("inv-work-photos-immich-btn")?.addEventListener("click", () => {
+      const orderId = state.activeOrderId;
+      openSharedImmichPicker({ multiple: true, onSelect: (photos) => {
+        const order = state.orders.find((item) => item.id === orderId);
+        if (!order) throw new Error("This booking is no longer available.");
+        if (!Array.isArray(order.workPhotos)) order.workPhotos = [];
+        order.workPhotos.push(...photos.map((url) => ({
+          id: "wp-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+          url,
+          caption: "Imported from Immich"
+        })));
+        saveState();
+        if (order.id === state.activeOrderId) renderInvoiceWorkPhotos(order);
+        showToast("Imported photos from Immich.");
+      } });
+    });
+    document.getElementById("camp-media-immich-btn")?.addEventListener("click", () => {
+      openSharedImmichPicker({ onSelect: ([dataUrl]) => {
+        pendingCampaignMedia = { dataUrl, type: "image", name: "Immich photo" };
+        document.getElementById("camp-media-status").textContent = "Photo attached from Immich";
+        const preview = document.getElementById("camp-media-preview");
+        preview.innerHTML = '<img src="' + dataUrl + '" class="max-h-48 rounded-xl border border-rose-200 object-cover"/>';
+        preview.classList.remove("hidden");
+        document.getElementById("camp-clear-media-btn").classList.remove("hidden");
+      } });
+    });
+    document.getElementById("st-logo-immich-btn")?.addEventListener("click", () => {
+      openSharedImmichPicker({ onSelect: ([photo]) => {
+        pendingStudioLogo = photo;
+        document.getElementById("st-logo-preview").src = photo;
+      } });
+    });
+    document.getElementById("st-qr-immich-btn")?.addEventListener("click", () => {
+      openSharedImmichPicker({ onSelect: ([photo]) => {
+        pendingStudioQr = photo;
+        syncStudioQrPreview(photo);
+      } });
+    });
+    function validUpiId(value) {
+      const account = String(value || "").trim();
+      return /^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$/.test(account) ? account : "";
+    }
+
+    let lastDecodedQr = { source: null, address: Promise.resolve("") };
+    function readUpiIdFromQr(source) {
+      if (!isSafeImageDataUrl(source) || typeof window.jsQR !== "function") return Promise.resolve("");
+      if (lastDecodedQr.source === source) return lastDecodedQr.address;
+      const address = (async () => {
+        try {
+          const image = new Image();
+          image.src = source;
+          await image.decode();
+          const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+          const result = window.jsQR(pixels.data, pixels.width, pixels.height);
+          if (!result?.data) return "";
+          const uri = new URL(result.data.trim());
+          if (uri.protocol !== "upi:" || uri.hostname !== "pay") return "";
+          return validUpiId(uri.searchParams.get("pa"));
+        } catch {
+          return "";
+        }
+      })();
+      lastDecodedQr = { source, address };
+      return address;
+    }
+
+    async function resolveInvoiceUpiId(studio) {
+      return await readUpiIdFromQr(studio.qrCode) || validUpiId(studio.upi);
+    }
+
+    function buildUpiPaymentUri(upiId, studioName, invoiceId, amount) {
+      const account = validUpiId(upiId);
+      if (!account || !Number.isFinite(amount) || amount < 0.01) return "";
+      const params = new URLSearchParams({
+        pa: account,
+        pn: studioName || "Zuzu Beauty Studio",
+        am: amount.toFixed(2),
+        cu: "INR",
+        tn: `Invoice ${invoiceId} balance`
+      });
+      return `upi://pay?${params}`;
+    }
 
     function getAllStudioExpenses() {
       const manual = Array.isArray(state.expenses) ? state.expenses : [];
@@ -4839,93 +5375,6 @@
     }
 
 
-    function forceSwitchTab(targetTab) {
-      currentTab = targetTab;
-      const allViews = ["calendar", "new-order", "orders", "billing", "statements", "staff", "schedule", "inventory", "campaigns", "customer-view"];
-      allViews.forEach((t) => {
-        const sec = document.getElementById("view-" + t);
-        if (sec) {
-          if (t === targetTab) {
-            sec.classList.remove("hidden");
-            sec.style.display = "";
-          } else {
-            sec.classList.add("hidden");
-          }
-        }
-        const btn = document.getElementById("tab-" + t);
-        if (btn) {
-          btn.className = (t === targetTab)
-            ? "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors bg-rose-500 text-white text-center"
-            : "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors text-stone-600 hover:bg-rose-50 text-center";
-        }
-      });
-      renderAll();
-    }
-
-    document.getElementById("tab-campaigns")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      forceSwitchTab("campaigns");
-      renderCampaigns();
-    });
-
-
-    const ENQUIRY_STAGES_V24 = ["New Enquiry", "Follow-up", "Confirmed"];
-    let _pendingConfirmEnquiryId = null;
-
-    // Override ENQUIRY_STAGES to strictly 3 stages
-    if (typeof ENQUIRY_STAGES !== "undefined") {
-      ENQUIRY_STAGES.length = 0;
-      ENQUIRY_STAGES.push(...ENQUIRY_STAGES_V24);
-    }
-
-    function forceSwitchTabV24(targetTab) {
-      currentTab = targetTab;
-      const allViews = ["calendar", "appt-reminder", "new-order", "orders", "billing", "statements", "staff", "schedule", "inventory", "campaigns", "customer-view"];
-      allViews.forEach((t) => {
-        const sec = document.getElementById("view-" + t);
-        if (sec) {
-          if (t === targetTab) {
-            sec.classList.remove("hidden");
-            sec.style.display = "";
-          } else {
-            sec.classList.add("hidden");
-          }
-        }
-        const btn = document.getElementById("tab-" + t);
-        if (btn) {
-          btn.className = (t === targetTab)
-            ? "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors bg-rose-500 text-white text-center"
-            : "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors text-stone-600 hover:bg-rose-50 text-center";
-        }
-      });
-      renderAll();
-    }
-
-    if (typeof switchTab === "function") {
-      const _prevSwitchTab = switchTab;
-      switchTab = function(tab) {
-        if (tab === "appt-reminder") {
-          forceSwitchTabV24("appt-reminder");
-          return;
-        }
-        _prevSwitchTab(tab);
-        const apptSec = document.getElementById("view-appt-reminder");
-        if (apptSec) apptSec.classList.toggle("hidden", tab !== "appt-reminder");
-      };
-    }
-
-    document.getElementById("tab-appt-reminder")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      forceSwitchTabV24("appt-reminder");
-    });
-
-    // Ensure "New Enquiry" is auto-selected whenever enquiry form is reset or opened
-    function resetEnquiryStageToDefault() {
-      const stSel = document.getElementById("enq-stage");
-      if (stSel) stSel.value = "New Enquiry";
-    }
-    resetEnquiryStageToDefault();
-
     // Radicale Contacts Sync / Upload helper
     function parseVcfMultiple(rawText) {
       const cards = String(rawText || "").split(/BEGIN:VCARD/i).slice(1);
@@ -5041,35 +5490,6 @@
       syncRadicaleContacts("order-name", "order-phone");
     });
 
-    // When an enquiry moves to "Confirmed", confirm opening New Booking; if Cancel, remove that enquiry
-    function handleEnquiryConfirmedFlow(item) {
-      if (!item) return;
-      const openBooking = window.confirm(`"${item.name}" is Confirmed. Open Create New Booking now?
-
-(Click Cancel to remove this enquiry.)`);
-      if (openBooking) {
-        eventDaysContainer.innerHTML = "";
-        addEventDayRow(item.eventDate || "");
-        const nInp = document.getElementById("order-name");
-        const pInp = document.getElementById("order-phone");
-        const prInp = document.getElementById("order-price");
-        const ntInp = document.getElementById("order-notes");
-        if (nInp) nInp.value = item.name || "";
-        if (pInp) pInp.value = item.phone || "";
-        if (prInp && Number(item.quoteAmt || 0) > 0) prInp.value = String(item.quoteAmt);
-        if (ntInp) ntInp.value = item.notes || "";
-        state.enquiries = (state.enquiries || []).filter((x) => x.id !== item.id);
-        saveState();
-        forceSwitchTabV24("new-order");
-        showToast(`Opened New Booking for "${item.name}"`);
-      } else {
-        state.enquiries = (state.enquiries || []).filter((x) => x.id !== item.id);
-        saveState();
-        renderAll();
-        showToast(`Removed enquiry "${item.name}"`);
-      }
-    }
-
     function _safeRun(fn, label) {
       try { return fn(); } catch (err) { console.warn("Safe render skip [" + label + "]:", err); }
     }
@@ -5145,19 +5565,7 @@
           const idx = Number(btn.dataset.wpDel);
           order.workPhotos.splice(idx, 1);
           saveState();
-          const invQrBox = document.getElementById("inv-qr-box");
-      const invQrImg = document.getElementById("inv-qr-img");
-      const invQrUpi = document.getElementById("inv-qr-upi-label");
-      if (invQrBox && invQrImg) {
-        if (isSafeImageDataUrl(state.studio.qrCode)) {
-          invQrImg.src = state.studio.qrCode;
-          if (invQrUpi) invQrUpi.textContent = state.studio.upi || "";
-          invQrBox.classList.remove("hidden");
-        } else {
-          invQrBox.classList.add("hidden");
-        }
-      }
-      renderInvoiceWorkPhotos(order);
+          renderInvoiceWorkPhotos(order);
         });
       });
     }
@@ -5177,8 +5585,71 @@
       e.target.value = "";
     });
 
+    function getInvoiceTotals(order) {
+      const totals = getOrderTotals(order);
+      const gst = getGstBreakdown(order, totals.total);
+      return { ...totals, gst, balance: Math.max(0, gst.grandTotal - totals.paid) };
+    }
+
+    function getInvoicePaymentMarkup(order, balance, upiId) {
+      const studio = state.studio;
+      const uri = buildUpiPaymentUri(upiId, studio.name, order.id, balance);
+      const qrImage = isSafeImageDataUrl(studio.qrCode)
+        ? `<img src="${escapeHtml(studio.qrCode)}" alt="Studio UPI payment QR" width="128" height="128" class="shrink-0 rounded-lg border border-stone-200 bg-white object-contain p-1">`
+        : "";
+      if (!qrImage && !uri) return "";
+      const payHref = escapeHtml(uri);
+      const qr = qrImage && uri
+        ? `<a data-upi-pay-link href="${payHref}" aria-label="Open UPI app to pay"><span class="sr-only">Open UPI app to pay</span>${qrImage}</a>`
+        : qrImage;
+
+      return `
+        <section data-invoice-payment data-upi-uri="${payHref}" class="flex w-fit flex-wrap items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm">
+          ${qr}
+          <div class="space-y-1">
+            <p class="font-bold text-stone-900">${qrImage ? "UPI Payment QR" : "UPI Payment"}</p>
+            ${upiId ? `<p class="break-all text-stone-600">${escapeHtml(upiId)}</p>` : ""}
+            ${uri ? `
+              <label class="no-print block text-xs font-semibold text-stone-600">
+                Amount to pay (₹)
+                <input data-upi-amount type="number" inputmode="decimal" min="0.01" step="0.01" required value="${balance.toFixed(2)}" class="mt-1 block w-36 rounded-lg border border-stone-200 px-2">
+              </label>
+              <a data-upi-pay-link href="${payHref}" class="block font-semibold text-indigo-700 underline">Pay with any UPI app</a>` : ""}
+          </div>
+        </section>`;
+    }
+
+    function bindInvoicePaymentAmount(paymentBox) {
+      const input = paymentBox?.querySelector("[data-upi-amount]");
+      if (!input) return;
+      const links = paymentBox.querySelectorAll("[data-upi-pay-link]");
+      const updateLinks = () => {
+        const amount = input.valueAsNumber;
+        const isValid = input.validity.valid && Number.isFinite(amount) && amount >= 0.01;
+        const uri = new URL(paymentBox.dataset.upiUri);
+        if (isValid) uri.searchParams.set("am", amount.toFixed(2));
+        for (const link of links) {
+          if (isValid) {
+            link.href = uri.toString();
+            link.removeAttribute("aria-disabled");
+          } else {
+            link.removeAttribute("href");
+            link.setAttribute("aria-disabled", "true");
+          }
+        }
+      };
+      input.addEventListener("input", updateLinks);
+      for (const link of links) {
+        link.addEventListener("click", (event) => {
+          if (link.hasAttribute("href")) return;
+          event.preventDefault();
+          input.reportValidity();
+        });
+      }
+    }
+
     function buildInvoiceText(order) {
-      const t = getOrderTotals(order);
+      const { gst, paid, balance } = getInvoiceTotals(order);
       const evText = getOrderEvents(order).map((e, i) => `Day ${i + 1}: ${e.date} ${e.time || ""} ${e.location || ""}`).join("\n");
       const payLines = (order.payments || []).map((p) => `- ${p.party}: ${formatINR(p.amount)} (${p.mode})`).join("\n");
       return [
@@ -5186,10 +5657,10 @@
         `Invoice #INV-${order.id}`,
         `Client: ${order.name}`,
         evText ? `Schedule:\n${evText}` : "",
-        `Package: ${order.packageName || "Makeup"} — ${formatINR(t.total)}`,
+        `Package: ${order.packageName || "Makeup"} — ${formatINR(gst.grandTotal)}`,
         payLines ? `Payments:\n${payLines}` : "",
-        `Total Collected: ${formatINR(t.paid)}`,
-        `*Balance Due: ${formatINR(t.balance)}*`,
+        `Total Collected: ${formatINR(paid)}`,
+        `*Balance Due: ${formatINR(balance)}*`,
         `Thank you for choosing ${state.studio.name}!`
       ].filter(Boolean).join("\n");
     }
@@ -5202,6 +5673,102 @@
       const waUrl = digits ? `https://wa.me/${digits}?text=${msg}` : `https://wa.me/?text=${msg}`;
       window.open(waUrl, "_blank", "noopener,noreferrer");
     }
+
+    function buildCustomerInvoiceDocument(order, upiId) {
+      const { studio } = state;
+      const { gst, paid, balance } = getInvoiceTotals(order);
+      const invoiceNumber = `INV-${order.id}`;
+      const gstin = (order.gstin || studio.gstin || "").trim();
+      const eventRows = getOrderEvents(order).map((event, index) => {
+        const details = [event.date, event.time, event.location].filter(Boolean).join(" · ");
+        return `<li>Day ${index + 1} — ${escapeHtml(details || "To be confirmed")}</li>`;
+      }).join("");
+      const paymentRows = (order.payments || []).map((payment) => {
+        const details = [payment.party, payment.mode, payment.date].filter(Boolean).join(" · ");
+        return `<li>${escapeHtml(details)} — ${formatINR(payment.amount)}</li>`;
+      }).join("");
+      const workPhotos = (order.workPhotos || []).filter((photo) => isSafeImageDataUrl(photo.url)).map((photo) => `
+        <figure><img src="${escapeHtml(photo.url)}" alt="Bridal work photo">${photo.caption ? `<figcaption>${escapeHtml(photo.caption)}</figcaption>` : ""}</figure>`).join("");
+
+      return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>${escapeHtml(invoiceNumber)} · ${escapeHtml(studio.name)}</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; color: #292524; background: #fff7f8; margin: 0; padding: clamp(1rem, 4vw, 2rem); }
+    main { max-width: 42rem; margin: auto; background: white; padding: clamp(1rem, 4vw, 2rem); border: 1px solid #fecdd3; border-radius: 1rem; }
+    h1, h2 { line-height: 1.2; margin: 0 0 .5rem; }
+    h2 { font-size: 1.15rem; }
+    p, ul, address { margin: .25rem 0; overflow-wrap: anywhere; }
+    ul { padding-left: 1.25rem; }
+    header, main > section { border-bottom: 1px solid #eee; margin-bottom: 1rem; padding-bottom: 1rem; }
+    address { font-style: normal; }
+    dl { display: grid; grid-template-columns: 1fr max-content; gap: .35rem 1rem; }
+    dd { margin: 0; text-align: right; }
+    [data-invoice-payment] { display: flex; flex-wrap: wrap; gap: .85rem; align-items: center; padding: 1rem; border: 1px solid #ddd6d3; border-radius: .75rem; }
+    [data-invoice-payment] img { width: 8rem; height: 8rem; object-fit: contain; }
+    [data-invoice-payment] a { display: block; color: #4338ca; font-weight: 650; }
+    [data-upi-pay-link][aria-disabled] { color: #78716c; }
+    label { display: block; margin: .5rem 0; }
+    input { display: block; width: 8rem; padding: .45rem; margin-top: .2rem; font: inherit; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+    figure { margin: 0; }
+    figure img { width: 100%; border-radius: .5rem; }
+    @media print { body, main { background: white; padding: 0; border: 0; } .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>${escapeHtml(studio.name)}</h1>
+      <address>${escapeHtml(studio.address || "")}${studio.phone ? `<br>${escapeHtml(studio.phone)}` : ""}</address>
+      ${order.gstEnabled && gstin ? `<p>GSTIN ${escapeHtml(gstin)}</p>` : ""}
+      <p><b>Invoice ${escapeHtml(invoiceNumber)}</b> · ${addDaysISO(0)}</p>
+    </header>
+    <section>
+      <h2>Billed to ${escapeHtml(order.name)}</h2>
+      ${order.phone ? `<p>${escapeHtml(order.phone)}</p>` : ""}
+      ${order.address ? `<p>${escapeHtml(order.address)}</p>` : ""}
+      ${eventRows ? `<ul>${eventRows}</ul>` : ""}
+    </section>
+    <section>
+      <h2>${escapeHtml(order.packageName || "Makeup Package")}</h2>
+      ${order.packageNotes ? `<p>${escapeHtml(order.packageNotes)}</p>` : ""}
+      ${paymentRows ? `<p>Payments received</p><ul>${paymentRows}</ul>` : ""}
+      <dl>
+        ${order.gstEnabled ? `<dt>GST (${gst.rate}%)</dt><dd>${formatINR(gst.gstAmt)}</dd>` : ""}
+        <dt>Total</dt><dd>${formatINR(gst.grandTotal)}</dd>
+        <dt>Paid</dt><dd>${formatINR(paid)}</dd>
+        <dt><b>Balance due</b></dt><dd><b>${formatINR(balance)}</b></dd>
+      </dl>
+    </section>
+    ${getInvoicePaymentMarkup(order, balance, upiId)}
+    ${workPhotos ? `<section><h2>Bridal work</h2><div class="photos">${workPhotos}</div></section>` : ""}
+  </main>
+  <script>
+    ${bindInvoicePaymentAmount.toString()}
+    bindInvoicePaymentAmount(document.querySelector("[data-invoice-payment]"));
+  <\/script>
+</body>
+</html>`;
+    }
+
+    document.getElementById("download-customer-invoice-btn").addEventListener("click", async () => {
+      const order = state.orders.find((item) => item.id === state.activeOrderId);
+      if (!order) return;
+      const upiId = await resolveInvoiceUpiId(state.studio);
+      const file = new Blob([buildCustomerInvoiceDocument(order, upiId)], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Zuzu-INV-${order.id}.html`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    });
 
     function buildEventICS(order, ev, idx) {
       const dateCompact = (ev.date || addDaysISO(0)).replace(/-/g, "");
@@ -5231,23 +5798,21 @@
     }
 
     async function caldavRequest(method, targetUrl, body, extraHeaders) {
+      if (!_sessionCsrfToken) await refreshSessionMeta();
+      if (_serverAuthRequired && !_serverAuthenticated) throw new Error("Sign in to Zuzu before syncing Radicale.");
       const headers = { ...(extraHeaders || {}) };
-      if (state.radicale.username) {
-        headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
+      if (state.radicale.username) headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
+      const proxyHeaders = { "Content-Type": "application/json" };
+      if (_sessionCsrfToken) proxyHeaders["X-CSRF-Token"] = _sessionCsrfToken;
+      const proxyRes = await fetch("/api/radicale-proxy", { method: "POST", credentials: "same-origin", headers: proxyHeaders, body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" }) });
+      if (proxyRes.status === 404) {
+        const res = await fetch(targetUrl, { method, headers, body });
+        return { ok: res.ok, status: res.status, text: await res.text() };
       }
-      try {
-        const proxyRes = await fetch("/api/radicale-proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" })
-        });
-        if (proxyRes.status !== 404) {
-          const data = await proxyRes.json();
-          return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
-        }
-      } catch (e) {}
-      const res = await fetch(targetUrl, { method, headers, body });
-      return { ok: res.ok, status: res.status, text: await res.text() };
+      let data = {};
+      try { data = await proxyRes.json(); } catch (e) {}
+      if (!proxyRes.ok || !data || typeof data.status !== "number") throw new Error(data.detail || data.error || `HTTP ${proxyRes.status}`);
+      return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
     }
 
     async function pushOrderToRadicale(order) {
@@ -5368,10 +5933,11 @@
       const requested = String(tab || "calendar");
       const isEnquiryShortcut = (requested === "enquiry");
       const targetView = isEnquiryShortcut ? "appt-reminder" : ((requested === "expense") ? "statements" : requested);
-      currentTab = isEnquiryShortcut ? "appt-reminder" : requested;
+      if (targetView !== "enquiry-followup" && editingEnquiryId !== null) leaveEnquiryFollowUp();
+      currentTab = targetView;
 
       const allTabs = [
-        "calendar", "appt-reminder", "new-order", "orders",
+        "calendar", "appt-reminder", "new-order", "enquiry-followup", "orders",
         "billing", "statements", "staff", "schedule",
         "inventory", "campaigns", "customer-view"
       ];
@@ -5513,11 +6079,11 @@
       }
     })();
 
-    document.getElementById("new-order-photo-input").addEventListener("change", (e) => {
-      compressPhotoFile(e.target.files[0], (dataUrl) => {
-        pendingNewOrderPhoto = dataUrl;
-        document.getElementById("new-order-photo-preview").innerHTML = `<img src="${dataUrl}" class="w-full h-full object-cover" />`;
-      });
+    document.getElementById("new-order-photo-input").addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const enquiryId = getEditingEnquiry()?.id ?? null;
+      compressPhotoFile(file, (photo) => setBookingFormPhoto(photo, enquiryId));
     });
 
     document.getElementById("active-order-photo-input").addEventListener("change", (e) => {
@@ -5601,72 +6167,255 @@
       showToast(`Added field "${label}"`);
     });
 
-    document.getElementById("new-order-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("order-name").value.trim();
-      const phone = document.getElementById("order-phone").value.trim();
-      const notes = document.getElementById("order-notes").value.trim();
-      const packageName = document.getElementById("order-package").value;
-      const packagePrice = Number(document.getElementById("order-price").value || 0);
-      const packageNotes = document.getElementById("order-package-notes").value.trim();
-      const shouldBlock = document.getElementById("order-block-date").checked;
-      if (!name) return;
+    function getEditingEnquiry() {
+      return editingEnquiryId === null ? null : findEnquiry(editingEnquiryId);
+    }
 
-      const events = Array.from(eventDaysContainer.querySelectorAll(".event-day-row"))
-        .map((row) => ({
+    function setBookingFormPhoto(photo, enquiryId = getEditingEnquiry()?.id ?? null) {
+      if ((getEditingEnquiry()?.id ?? null) !== enquiryId) return;
+      pendingNewOrderPhoto = photo || "";
+      const preview = document.getElementById("new-order-photo-preview");
+      preview.replaceChildren();
+      if (isSafeImageDataUrl(pendingNewOrderPhoto)) {
+        const image = document.createElement("img");
+        image.src = pendingNewOrderPhoto;
+        image.alt = "Client photo";
+        image.className = "w-full h-full object-cover";
+        preview.append(image);
+      } else {
+        preview.textContent = "👩🏻";
+      }
+    }
+
+    function readBookingForm() {
+      const value = (id) => document.getElementById(id).value.trim();
+      return {
+        name: value("order-name"),
+        address: value("order-address"),
+        phone: value("order-phone"),
+        notes: value("order-notes"),
+        photo: pendingNewOrderPhoto,
+        packageName: value("order-package"),
+        packagePrice: value("order-price"),
+        packageNotes: value("order-package-notes"),
+        shouldBlock: document.getElementById("order-block-date").checked,
+        extraPackages: getExtraPackagesFromForm(),
+        events: Array.from(eventDaysContainer.children, (row) => ({
           date: row.querySelector(".ev-date").value,
           time: row.querySelector(".ev-time").value,
-          functionTime: row.querySelector(".ev-fn-time")?.value || "",
+          functionTime: row.querySelector(".ev-fn-time").value,
           location: row.querySelector(".ev-loc").value.trim(),
-          packageName: row.querySelector(".ev-pkg-name")?.value || packageName,
-          price: Number(row.querySelector(".ev-pkg-price")?.value || 0)
+          packageName: row.querySelector(".ev-pkg-name").value,
+          price: row.querySelector(".ev-pkg-price").value
         }))
-        .filter((ev) => ev.date || ev.time || ev.location || ev.price > 0);
-
-      const hasDate = events.some((ev) => !!ev.date);
-      const dayBreakdownSummary = events
-        .filter((ev) => ev.price > 0 || ev.packageName)
-        .map((ev, i) => `Day ${i + 1}${ev.date ? " (" + ev.date + ")" : ""}: ${ev.packageName}${ev.price > 0 ? " (" + formatINR(ev.price) + ")" : ""}`)
-        .join(" | ");
-      const dayUniquePackages = Array.from(new Set(events.map((ev) => ev.packageName).filter(Boolean)));
-      const effectiveBasePkgName = dayUniquePackages.length ? dayUniquePackages.join(" + ") : packageName;
-      const dayPriceSum = events.reduce((s, ev) => s + Number(ev.price || 0), 0);
-      const effectiveBasePrice = dayPriceSum > 0 ? dayPriceSum : packagePrice;
-
-      const extraPackages = getExtraPackagesFromForm();
-      const combinedPkgLabel = getOrderCombinedPackageName({ packageName: effectiveBasePkgName, extraPackages });
-      const mergedNotesBase = [dayBreakdownSummary, packageNotes].filter(Boolean).join(" — ");
-      const combinedPkgNotes = getOrderCombinedPackageNotes({ packageNotes: mergedNotesBase, extraPackages });
-      const newOrder = {
-        id: Date.now(),
-        name, phone, photo: pendingNewOrderPhoto, notes, personalDetails: {},
-        date: events[0]?.date || "", events,
-        packageName: combinedPkgLabel,
-        basePackageName: effectiveBasePkgName,
-        packageNotes: combinedPkgNotes || mergedNotesBase,
-        packagePrice: effectiveBasePrice,
-        extraPackages,
-        payments: [], blocked: shouldBlock && hasDate, syncedToRadicale: false
       };
-      state.orders.unshift(newOrder);
-      state.activeOrderId = newOrder.id;
-      pendingNewOrderPhoto = "";
-      document.getElementById("new-order-photo-preview").innerHTML = "👩🏻";
-      document.getElementById("order-name").value = "";
-      document.getElementById("order-phone").value = "";
-      document.getElementById("order-notes").value = "";
-      document.getElementById("order-price").value = "";
-      document.getElementById("order-package-notes").value = "";
-      extraPackagesContainer.innerHTML = "";
-      document.getElementById("date-conflict-hint").classList.add("hidden");
-      eventDaysContainer.innerHTML = "";
-      addEventDayRow();
-      saveState();
-      renderAll();
-      switchTab("orders");
+    }
 
-      if (shouldBlock && hasDate && state.radicale.url) await pushOrderToRadicale(newOrder);
-      else showToast(`Saved "${name}"`);
+    function fillBookingForm(draft = {}) {
+      const fields = {
+        "order-name": draft.name,
+        "order-address": draft.address,
+        "order-phone": draft.phone,
+        "order-notes": draft.notes,
+        "order-price": draft.packagePrice,
+        "order-package": draft.packageName || EXTRA_PACKAGE_OPTIONS[0]?.value || "Custom Package",
+        "order-package-notes": draft.packageNotes
+      };
+      for (const [id, value] of Object.entries(fields)) {
+        document.getElementById(id).value = value ?? "";
+      }
+      document.getElementById("order-block-date").checked = draft.shouldBlock !== false;
+      document.getElementById("new-order-photo-input").value = "";
+      document.getElementById("date-conflict-hint").classList.add("hidden");
+      syncBookingAddressMapLink();
+      setBookingFormPhoto(draft.photo);
+      extraPackagesContainer.replaceChildren();
+      (draft.extraPackages || []).forEach(addExtraPackageRow);
+      eventDaysContainer.replaceChildren();
+      const events = draft.events?.length ? draft.events : [{}];
+      for (const event of events) {
+        const row = addEventDayRow(event.date || "");
+        row.querySelector(".ev-time").value = event.time || "";
+        row.querySelector(".ev-fn-time").value = event.functionTime || "";
+        row.querySelector(".ev-loc").value = event.location || "";
+        row.querySelector(".ev-pkg-price").value = event.price ?? "";
+        const packageSelect = row.querySelector(".ev-pkg-name");
+        if (event.packageName) {
+          if (!Array.from(packageSelect.options).some((option) => option.value === event.packageName)) {
+            packageSelect.add(new Option(event.packageName, event.packageName));
+          }
+          packageSelect.value = event.packageName;
+        }
+      }
+    }
+
+    function getEnquiryBookingDraft(lead) {
+      if (lead.bookingDraft) return lead.bookingDraft;
+      return {
+        name: lead.name,
+        address: lead.address,
+        phone: lead.phone,
+        notes: lead.notes,
+        photo: lead.photo,
+        packagePrice: lead.quoteAmt ?? "",
+        events: [{ date: lead.eventDate || "" }]
+      };
+    }
+
+    function setBookingFormMode(followUp) {
+      const card = document.getElementById("booking-form-card");
+      const target = document.getElementById(followUp ? "view-enquiry-followup" : "view-new-order");
+      target.append(card);
+      document.getElementById("booking-form-title").textContent = followUp ? "Enquiry Follow-up" : "Create New Booking";
+      document.getElementById("save-booking-form-btn").textContent = followUp ? "Save Follow-up" : "+ Save Booking";
+      document.getElementById("followup-schedule-fields").classList.toggle("hidden", !followUp);
+      document.getElementById("confirm-enquiry-booking-btn").classList.toggle("hidden", !followUp);
+      document.getElementById("order-price").required = !followUp;
+    }
+
+    function captureEnquiryDraft(lead) {
+      const draft = readBookingForm();
+      if (!draft.name) draft.name = lead.name;
+      lead.bookingDraft = draft;
+      lead.name = draft.name;
+      lead.phone = draft.phone;
+      lead.notes = draft.notes;
+      lead.eventDate = draft.events.find((event) => event.date)?.date || "";
+      lead.quoteAmt = draft.events.reduce((sum, event) => sum + (Number(event.price) || 0), 0)
+        || Number(draft.packagePrice) || 0;
+      lead.followUpDate = document.getElementById("enq-followup-date").value;
+      lead.followUpTime = document.getElementById("enq-followup-time").value;
+      return draft;
+    }
+
+    async function saveEnquiryFollowUp(lead) {
+      captureEnquiryDraft(lead);
+      const reminder = updateEnquiryReminder(lead);
+      await saveState();
+      if (reminder) void pushTaskToRadicale(reminder);
+    }
+
+    function leaveEnquiryFollowUp(save = true) {
+      const lead = getEditingEnquiry();
+      if (save && lead && !lead.bookingId) void saveEnquiryFollowUp(lead);
+      editingEnquiryId = null;
+      setBookingFormMode(false);
+      fillBookingForm(standaloneBookingDraft || {});
+      standaloneBookingDraft = null;
+    }
+
+    function openEnquiryFollowUp(id) {
+      const lead = findEnquiry(id);
+      if (!lead || normalizeEnquiryStage(lead) === "Completed") return;
+      if (lead.bookingId) return openEnquiryBooking(lead.bookingId);
+      if (getEditingEnquiry() === lead) return;
+      if (editingEnquiryId !== null) leaveEnquiryFollowUp();
+      standaloneBookingDraft = readBookingForm();
+      editingEnquiryId = lead.id;
+      lead.stage = "Follow-up";
+      setBookingFormMode(true);
+      fillBookingForm(getEnquiryBookingDraft(lead));
+      document.getElementById("enq-followup-date").value = lead.followUpDate || "";
+      document.getElementById("enq-followup-time").value = lead.followUpTime || "";
+      switchTab("enquiry-followup");
+      void saveEnquiryFollowUp(lead);
+    }
+
+    function openEnquiryBooking(id) {
+      const order = state.orders.find((item) => String(item.id) === String(id));
+      if (!order) {
+        showToast("This booking has been removed.");
+        return;
+      }
+      state.activeOrderId = order.id;
+      switchTab("orders");
+    }
+
+    function buildBookingFromDraft(draft) {
+      const events = (draft.events || [])
+        .filter((event) => event.date || event.time || event.functionTime || event.location || Number(event.price) > 0)
+        .map((event) => ({ ...event, price: Number(event.price) || 0 }));
+      const eventPackages = [...new Set(events.map((event) => event.packageName).filter(Boolean))];
+      const basePackageName = eventPackages.join(" + ") || draft.packageName || "Custom Package";
+      const basePrice = events.reduce((sum, event) => sum + event.price, 0) || Number(draft.packagePrice) || 0;
+      const extraPackages = draft.extraPackages || [];
+      const dayNotes = events.filter((event) => event.packageName || event.price > 0).map((event, i) => {
+        const date = event.date ? " (" + event.date + ")" : "";
+        const price = event.price > 0 ? " (" + formatINR(event.price) + ")" : "";
+        return "Day " + (i + 1) + date + ": " + (event.packageName || basePackageName) + price;
+      }).join(" | ");
+      const packageNotes = [dayNotes, draft.packageNotes].filter(Boolean).join(" — ");
+      let id = Date.now();
+      while (state.orders.some((order) => String(order.id) === String(id))) id++;
+      return {
+        id,
+        name: draft.name,
+        phone: draft.phone || "",
+        address: draft.address || "",
+        photo: draft.photo || "",
+        notes: draft.notes || "",
+        personalDetails: {},
+        date: events.find((event) => event.date)?.date || "",
+        events,
+        basePackageName,
+        packageName: getOrderCombinedPackageName({ packageName: basePackageName, extraPackages }),
+        packagePrice: basePrice,
+        packageNotes: getOrderCombinedPackageNotes({ packageNotes, extraPackages }) || packageNotes,
+        extraPackages,
+        payments: [],
+        blocked: draft.shouldBlock !== false && events.some((event) => event.date),
+        syncedToRadicale: false
+      };
+    }
+
+    async function confirmEnquiryBooking(lead) {
+      if (!lead || normalizeEnquiryStage(lead) === "Completed") return;
+      if (lead.bookingId) return openEnquiryBooking(lead.bookingId);
+      const editing = getEditingEnquiry() === lead;
+      const draft = editing ? captureEnquiryDraft(lead) : getEnquiryBookingDraft(lead);
+      if (!draft.name) return;
+      const order = buildBookingFromDraft(draft);
+      order.sourceEnquiryId = lead.id;
+      lead.bookingId = order.id;
+      lead.stage = "Confirmed";
+      // The booking now owns the photo and details. Avoid keeping a second image copy.
+      delete lead.bookingDraft;
+      const reminder = updateEnquiryReminder(lead, true);
+      state.orders.unshift(order);
+      state.activeOrderId = order.id;
+      if (editing) leaveEnquiryFollowUp(false);
+      switchTab("orders");
+      await saveState();
+      showToast("Confirmed and moved to Bookings.");
+      if (reminder) void pushTaskToRadicale(reminder);
+      if (order.blocked && state.radicale.url) await pushOrderToRadicale(order);
+    }
+
+    document.getElementById("back-to-enquiries-btn").addEventListener("click", openEnquiryTab);
+    document.getElementById("confirm-enquiry-booking-btn").addEventListener("click", () => {
+      const form = document.getElementById("new-order-form");
+      if (form.reportValidity()) void confirmEnquiryBooking(getEditingEnquiry());
+    });
+
+    document.getElementById("new-order-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const lead = getEditingEnquiry();
+      if (lead) {
+        await saveEnquiryFollowUp(lead);
+        renderAll();
+        showToast("Follow-up saved.");
+        return;
+      }
+      const draft = readBookingForm();
+      if (!draft.name) return;
+      const order = buildBookingFromDraft(draft);
+      state.orders.unshift(order);
+      state.activeOrderId = order.id;
+      fillBookingForm();
+      switchTab("orders");
+      await saveState();
+      if (order.blocked && state.radicale.url) await pushOrderToRadicale(order);
+      else showToast('Saved "' + draft.name + '"');
     });
 
     document.getElementById("active-order-notes").addEventListener("input", (e) => {
@@ -5722,14 +6471,18 @@
       sendInvoiceToWhatsApp(state.orders.find((o) => o.id === state.activeOrderId));
     });
 
-        function openInvoiceModalForActiveOrder() {
+    let invoiceOpenRequest = 0;
+    async function openInvoiceModalForActiveOrder() {
       const order = state.orders.find((o) => o.id === state.activeOrderId) || state.orders[0];
       if (!order) {
         showToast("Select or create a booking first.");
         return;
       }
       state.activeOrderId = order.id;
-      const t = getOrderTotals(order);
+      const request = ++invoiceOpenRequest;
+      const upiId = await resolveInvoiceUpiId(state.studio);
+      if (request !== invoiceOpenRequest || state.activeOrderId !== order.id) return;
+      const { total, paid, gst, balance } = getInvoiceTotals(order);
       const evs = getOrderEvents(order);
 
       const setTxt = (id, val) => {
@@ -5743,12 +6496,18 @@
       const activeGstin = (order.gstin || state.studio.gstin || "").trim();
       const metaBadges = [];
       if (order.gstEnabled && activeGstin) metaBadges.push(`GSTIN: ${activeGstin}`);
-      if (state.studio.upi) metaBadges.push(`UPI: ${state.studio.upi}`);
+      if (upiId) metaBadges.push(`UPI: ${upiId}`);
       setTxt("inv-studio-gst-upi", metaBadges.join("  •  "));
       setTxt("inv-number", `INV-${order.id}`);
       setTxt("inv-date", `Issued: ${addDaysISO(0)}`);
       setTxt("inv-client", order.name);
       setTxt("inv-client-phone", order.phone || "");
+      const invoiceAddress = document.getElementById("inv-client-address");
+      if (invoiceAddress) {
+        invoiceAddress.textContent = order.address ? "📍 " + order.address : "";
+        invoiceAddress.href = order.address ? getGoogleMapsUrl(order.address) : "#";
+        invoiceAddress.classList.toggle("hidden", !order.address);
+      }
 
       const invEvEl = document.getElementById("inv-event-date");
       if (invEvEl) {
@@ -5769,7 +6528,7 @@
       if (breakdownLines.length) noteParts.push(breakdownLines.join(" | "));
       if (order.packageNotes) noteParts.push(order.packageNotes);
       setTxt("inv-pkg-notes", noteParts.join(" — "));
-      setTxt("inv-pkg-price", formatINR(t.total));
+      setTxt("inv-pkg-price", formatINR(total));
 
       const pList = document.getElementById("inv-payments-list");
       if (pList) {
@@ -5786,7 +6545,6 @@
         }
       }
 
-      const gstInfo = getGstBreakdown(order, t.total);
       const totalEl = document.getElementById("inv-total");
       const totalRowEl = totalEl ? totalEl.parentElement : null;
       if (totalRowEl && totalRowEl.parentElement) {
@@ -5797,17 +6555,21 @@
           gstBox.id = "inv-gst-breakdown";
           gstBox.className = "w-full sm:w-64 text-xs text-stone-600 bg-amber-50/70 border border-amber-200 rounded-lg p-2 space-y-0.5 my-1";
           if (order.gstType === "igst") {
-            gstBox.innerHTML = `<div class="flex justify-between"><span>Base Amount:</span><span>${formatINR(gstInfo.baseAmt)}</span></div><div class="flex justify-between"><span>IGST (${gstInfo.rate}%):</span><span>${formatINR(gstInfo.gstAmt)}</span></div>`;
+            gstBox.innerHTML = `<div class="flex justify-between"><span>Base Amount:</span><span>${formatINR(gst.baseAmt)}</span></div><div class="flex justify-between"><span>IGST (${gst.rate}%):</span><span>${formatINR(gst.gstAmt)}</span></div>`;
           } else {
-            const half = gstInfo.gstAmt / 2;
-            gstBox.innerHTML = `<div class="flex justify-between"><span>Base Amount:</span><span>${formatINR(gstInfo.baseAmt)}</span></div><div class="flex justify-between"><span>CGST (${gstInfo.rate/2}%):</span><span>${formatINR(half)}</span></div><div class="flex justify-between"><span>SGST (${gstInfo.rate/2}%):</span><span>${formatINR(half)}</span></div>`;
+            const half = gst.gstAmt / 2;
+            gstBox.innerHTML = `<div class="flex justify-between"><span>Base Amount:</span><span>${formatINR(gst.baseAmt)}</span></div><div class="flex justify-between"><span>CGST (${gst.rate/2}%):</span><span>${formatINR(half)}</span></div><div class="flex justify-between"><span>SGST (${gst.rate/2}%):</span><span>${formatINR(half)}</span></div>`;
           }
           totalRowEl.parentElement.insertBefore(gstBox, totalRowEl);
         }
       }
-      setTxt("inv-total", formatINR(gstInfo.grandTotal) + (order.gstEnabled ? " (GST)" : ""));
-      setTxt("inv-paid", formatINR(t.paid));
-      setTxt("inv-balance", formatINR(Math.max(0, gstInfo.grandTotal - t.paid)));
+      setTxt("inv-total", formatINR(gst.grandTotal) + (order.gstEnabled ? " (GST)" : ""));
+      setTxt("inv-paid", formatINR(paid));
+      setTxt("inv-balance", formatINR(balance));
+      const paymentArea = document.getElementById("inv-qr-box");
+      paymentArea.innerHTML = getInvoicePaymentMarkup(order, balance, upiId);
+      paymentArea.classList.toggle("hidden", !paymentArea.firstElementChild);
+      bindInvoicePaymentAmount(paymentArea.firstElementChild);
       renderInvoiceWorkPhotos(order);
 
       const modal = document.getElementById("invoice-modal");
@@ -5837,6 +6599,7 @@
     }
 
     document.getElementById("close-invoice-btn").addEventListener("click", () => {
+      invoiceOpenRequest++;
       document.getElementById("invoice-modal").classList.add("hidden");
     });
     document.getElementById("print-invoice-btn").addEventListener("click", () => window.print());
@@ -5892,15 +6655,48 @@
     let isUnlocked = hasValidDeviceSession();
 
     let _sessionCsrfToken = "";
+    let _serverAuthRequired = false;
+    let _serverAuthenticated = false;
     async function refreshSessionMeta() {
       try {
         const res = await fetch("/api/auth/session", { credentials: "same-origin" });
-        if (res.ok) {
-          const meta = await res.json();
-          _sessionCsrfToken = meta.csrfToken || "";
-        }
-      } catch (e) {}
+        if (!res.ok) return null;
+        const meta = await res.json();
+        _sessionCsrfToken = meta.csrfToken || "";
+        _serverAuthRequired = !!meta.authEnabled;
+        _serverAuthenticated = !_serverAuthRequired || !!meta.authenticated;
+        document.getElementById("server-auth-gate")?.classList.toggle("hidden", _serverAuthenticated);
+        return meta;
+      } catch (e) { return null; }
     }
+    document.getElementById("server-auth-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const error = document.getElementById("server-auth-error");
+      const button = document.getElementById("server-auth-submit");
+      error.classList.add("hidden");
+      button.disabled = true; button.textContent = "Signing in…";
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("server-auth-username").value.trim(),
+            password: document.getElementById("server-auth-password").value
+          })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(response.status === 401 ? "Username or password is incorrect." : (data.error || "Could not sign in."));
+        _sessionCsrfToken = data.csrfToken || "";
+        _serverAuthRequired = true; _serverAuthenticated = true;
+        document.getElementById("server-auth-password").value = "";
+        document.getElementById("server-auth-gate").classList.add("hidden");
+        await loadServerDataset();
+        renderAll();
+      } catch (e) {
+        error.textContent = e.message || "Could not sign in.";
+        error.classList.remove("hidden");
+      } finally { button.disabled = false; button.textContent = "Sign in"; }
+    });
 
 
     function updateLockUI() {
@@ -5968,6 +6764,7 @@
       const immInp = document.getElementById("st-immich-url");
       const immLink = document.getElementById("st-open-immich-link");
       if (immInp) immInp.value = state.studio.immichUrl || "";
+      loadImmichSettings();
       if (immLink) immLink.href = state.studio.immichUrl || "#";
       renderPackageSettings();
       document.getElementById("studio-modal").classList.remove("hidden");
@@ -6135,7 +6932,9 @@
     }
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        invoiceOpenRequest++;
         document.getElementById("invoice-modal")?.classList.add("hidden");
+        document.getElementById("invoice-modal")?.style.setProperty("display", "none", "important");
         document.getElementById("studio-modal")?.classList.add("hidden");
         document.getElementById("contact-picker-modal")?.classList.add("hidden");
       }
@@ -6194,28 +6993,15 @@
 
     
     function openEnquiryTab() {
-      if (typeof forceSwitchTabV24 === "function") {
-        forceSwitchTabV24("appt-reminder");
-      } else if (typeof switchTab === "function") {
-        switchTab("appt-reminder");
-      }
-      const panel = document.getElementById("quick-enquiry-panel");
-      if (panel) {
-        panel.classList.remove("hidden");
-        panel.style.setProperty("display", "block", "important");
-        panel.style.setProperty("visibility", "visible", "important");
-        panel.style.setProperty("opacity", "1", "important");
-        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-      try {
-        if (typeof renderStudioHub === "function") renderStudioHub();
-      } catch (err) {}
+      switchTab("enquiry");
     }
     window.openEnquiryTab = openEnquiryTab;
 
 
     renderAll();
-    loadServerDataset();
+    refreshSessionMeta().then((meta) => {
+      if (!meta || !_serverAuthRequired || _serverAuthenticated) loadServerDataset();
+    });
   </script>
 </body>
 </html>
