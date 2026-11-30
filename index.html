@@ -1335,6 +1335,17 @@
     </div>
   </div>
 
+  <div id="server-auth-gate" class="hidden fixed inset-0 z-[100] bg-stone-900/70 p-4 flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-sm p-6 space-y-4">
+      <div><h2 class="text-xl font-bold text-stone-900">Sign in to Zuzu</h2><p class="text-sm text-stone-500 mt-1">Use the server username and password configured for this app to enable syncing.</p></div>
+      <form id="server-auth-form" class="space-y-3">
+        <input id="server-auth-username" type="text" autocomplete="username" placeholder="Server username" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+        <input id="server-auth-password" type="password" autocomplete="current-password" placeholder="Server password" required class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+        <p id="server-auth-error" class="hidden text-sm text-red-600"></p>
+        <button id="server-auth-submit" type="submit" class="w-full rounded-xl bg-rose-500 px-4 py-3 font-semibold text-white">Sign in</button>
+      </form>
+    </div>
+  </div>
 <script>
     function addDaysISO(days) {
       const d = new Date();
@@ -1580,6 +1591,10 @@
       if (!_sessionCsrfToken) await refreshSessionMeta();
       setSyncBadge("● Saving...", "saving");
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (_serverAuthRequired && !_serverAuthenticated) {
+        setSyncBadge("● Local saved · Sign in to sync", "offline");
+        return;
+      }
       if (!navigator.onLine) {
         setSyncBadge("● Offline — Saved locally (Pending sync)", "offline");
         return;
@@ -1609,6 +1624,12 @@
         const res = await fetch("/api/data");
         if (res.ok) {
           const serverData = await res.json();
+          const hasLocalSnapshot = (() => { try { return !!localStorage.getItem(STORAGE_KEY); } catch (e) { return false; } })();
+          if (serverData && Array.isArray(serverData.orders) && serverData.orders.length === 0 && hasLocalSnapshot && Array.isArray(state.orders) && state.orders.length) {
+            setSyncBadge("● Local bookings retained · they sync on the next save", "offline");
+            renderAll();
+            return;
+          }
           if (serverData && Array.isArray(serverData.orders)) {
             const previousPackages = EXTRA_PACKAGE_OPTIONS;
             state = { ...structuredClone(defaultState), ...serverData };
@@ -4419,7 +4440,7 @@
 
     let immichPage=1, immichSelected=new Set();
     async function loadImmichSettings(){try{const r=await fetch("/api/immich/config",{credentials:"same-origin"});if(!r.ok)return;const c=await r.json();document.getElementById("st-immich-api-url").value=c.baseUrl||"";document.getElementById("immich-config-status").textContent=c.configured?"Read-only key saved on this server.":"No API key saved.";}catch(e){}}
-    document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}if (!_sessionCsrfToken) await refreshSessionMeta();const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
+    document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}if (!_sessionCsrfToken) await refreshSessionMeta();if (_serverAuthRequired && !_serverAuthenticated) { showToast("Sign in to Zuzu before saving Immich settings."); return; }const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
     document.getElementById("st-test-immich-btn")?.addEventListener("click",testImmich);
     async function testImmich(){const r=await fetch("/api/immich/test",{credentials:"same-origin"});const x=await r.json().catch(()=>({}));document.getElementById("immich-config-status").textContent=x.connected?"Connected to Immich.":"Connection failed. Check server and read-only key.";if(x.connected)showToast("Immich connection successful");}
     async function loadImmichAlbums(){const r=await fetch("/api/immich/albums",{credentials:"same-origin"});if(!r.ok){showToast("Could not load Immich albums. Check settings.");return;}const a=await r.json();document.getElementById("immich-album-select").innerHTML='<option value="">Choose an Immich album</option>'+a.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.albumName||x.name||"Untitled album")+'</option>').join("");}
@@ -5352,6 +5373,7 @@
 
     async function caldavRequest(method, targetUrl, body, extraHeaders) {
       if (!_sessionCsrfToken) await refreshSessionMeta();
+      if (_serverAuthRequired && !_serverAuthenticated) throw new Error("Sign in to Zuzu before syncing Radicale.");
       const headers = { ...(extraHeaders || {}) };
       if (state.radicale.username) headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
       const proxyHeaders = { "Content-Type": "application/json" };
@@ -6018,15 +6040,48 @@
     let isUnlocked = hasValidDeviceSession();
 
     let _sessionCsrfToken = "";
+    let _serverAuthRequired = false;
+    let _serverAuthenticated = false;
     async function refreshSessionMeta() {
       try {
         const res = await fetch("/api/auth/session", { credentials: "same-origin" });
-        if (res.ok) {
-          const meta = await res.json();
-          _sessionCsrfToken = meta.csrfToken || "";
-        }
-      } catch (e) {}
+        if (!res.ok) return null;
+        const meta = await res.json();
+        _sessionCsrfToken = meta.csrfToken || "";
+        _serverAuthRequired = !!meta.authEnabled;
+        _serverAuthenticated = !_serverAuthRequired || !!meta.authenticated;
+        document.getElementById("server-auth-gate")?.classList.toggle("hidden", _serverAuthenticated);
+        return meta;
+      } catch (e) { return null; }
     }
+    document.getElementById("server-auth-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const error = document.getElementById("server-auth-error");
+      const button = document.getElementById("server-auth-submit");
+      error.classList.add("hidden");
+      button.disabled = true; button.textContent = "Signing in…";
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: document.getElementById("server-auth-username").value.trim(),
+            password: document.getElementById("server-auth-password").value
+          })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(response.status === 401 ? "Username or password is incorrect." : (data.error || "Could not sign in."));
+        _sessionCsrfToken = data.csrfToken || "";
+        _serverAuthRequired = true; _serverAuthenticated = true;
+        document.getElementById("server-auth-password").value = "";
+        document.getElementById("server-auth-gate").classList.add("hidden");
+        await loadServerDataset();
+        renderAll();
+      } catch (e) {
+        error.textContent = e.message || "Could not sign in.";
+        error.classList.remove("hidden");
+      } finally { button.disabled = false; button.textContent = "Sign in"; }
+    });
 
 
     function updateLockUI() {
@@ -6342,7 +6397,9 @@
 
 
     renderAll();
-    loadServerDataset();
+    refreshSessionMeta().then((meta) => {
+      if (!meta || !_serverAuthRequired || _serverAuthenticated) loadServerDataset();
+    });
   </script>
 </body>
 </html>
