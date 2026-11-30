@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import http.server
 import ipaddress
+import re
 import json
 import os
 import secrets
@@ -62,6 +63,20 @@ ALLOWED_STATIC = {
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon-192.png": ("icon-192.png", "image/png"),
 }
+
+IMMICH_BASE_URL = os.environ.get("IMMICH_BASE_URL", "http://192.168.0.169:9875").rstrip("/")
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl): return None
+_IMMICH_OPENER = urllib.request.build_opener(_NoRedirect())
+def _immich_call(api_key, path, payload=None):
+    if not path.startswith("/") or ".." in path or path.startswith("//"): raise ValueError("bad path")
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(IMMICH_BASE_URL + "/api" + path, data=data, method="POST" if data else "GET",
+        headers={"Accept":"application/json, image/*", "x-api-key":api_key, **({"Content-Type":"application/json"} if data else {})})
+    try:
+        with _IMMICH_OPENER.open(req, timeout=15) as r: return r.status, r.read(8*1024*1024+1), r.headers.get("Content-Type","application/octet-stream")
+    except urllib.error.HTTPError as e: return e.code, e.read(1024*1024), e.headers.get("Content-Type","application/json")
+
 ALLOWED_CALDAV_METHODS = {"GET", "PUT", "DELETE", "REPORT", "PROPFIND"}
 
 _db_lock = threading.Lock()
@@ -225,6 +240,54 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                         "user": {"username": user["username"], "role": user["role"]} if user else None,
                         "csrfToken": user["csrf_token"] if user else "",
                     })
+                    return
+
+
+                if path.startswith("/api/immich/"):
+                    ok, _, reason = self._authorize_request(conn, require_write=False)
+                    if not ok: self.send_json(401, {"error": reason}); return
+                    row = conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone()
+                    key = row["api_key"] if row else ""
+                    if path == "/api/immich/config":
+                        self.send_json(200, {"baseUrl": IMMICH_BASE_URL, "configured": bool(key)}); return
+                    if not key: self.send_json(409, {"error":"immich_not_configured"}); return
+                    try:
+                        if path == "/api/immich/test":
+                            status, _, _ = _immich_call(key, "/server/ping")
+                            self.send_json(200 if status < 400 else 502, {"connected":status < 400}); return
+                        if path == "/api/immich/albums":
+                            status, body, _ = _immich_call(key, "/albums")
+                            self.send_json(200 if status < 400 else 502, json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
+                        if path == "/api/immich/assets":
+                            qs=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            album=(qs.get("albumId") or [""])[0]
+                            page=max(1,min(10000,int((qs.get("page") or ["1"])[0])))
+                            if not re.fullmatch(r"[0-9a-fA-F-]{36}",album): self.send_json(400,{"error":"invalid_album_id"}); return
+                            status,body,_=_immich_call(key,"/search/metadata",{"albumIds":[album],"page":page,"size":30})
+                            self.send_json(200 if status < 400 else 502,json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
+                        if path == "/api/immich/thumbnail":
+                            asset=(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id") or [""])[0]
+                            if not re.fullmatch(r"[0-9a-fA-F-]{36}",asset): self.send_json(400,{"error":"invalid_asset_id"}); return
+                            status,body,ctype=_immich_call(key,"/assets/"+asset+"/thumbnail?size=thumbnail")
+                            if status >= 400 or len(body)>8*1024*1024: self.send_json(502,{"error":"thumbnail_unavailable"}); return
+                            self.send_response(200); self.send_header("Content-Type",ctype if ctype.startswith("image/") else "application/octet-stream")
+                            self.send_header("Content-Length",str(len(body))); self.send_security_headers(); self.end_headers(); self.wfile.write(body); return
+                    except Exception:
+                        self.send_json(502,{"error":"immich_unavailable"}); return
+
+
+                if path == "/api/immich/config":
+                    ok, _, reason = self._authorize_request(conn, require_write=True)
+                    if not ok: self.send_json(403 if reason in ("forbidden_role","invalid_csrf") else 401,{"error":reason}); return
+                    try:
+                        payload=json.loads(raw_body); url=str(payload.get("baseUrl") or "").rstrip("/"); key=str(payload.get("apiKey") or "").strip()
+                        if url != IMMICH_BASE_URL: self.send_json(400,{"error":"server_url_not_operator_approved"}); return
+                        if key:
+                            if len(key)>512 or any(ord(c)<33 or ord(c)>126 for c in key): self.send_json(400,{"error":"invalid_api_key"}); return
+                            conn.execute("INSERT INTO immich_settings(id,api_key,updated_at) VALUES('default',?,?) ON CONFLICT(id) DO UPDATE SET api_key=excluded.api_key,updated_at=excluded.updated_at",(key,int(time.time())))
+                            conn.commit()
+                        self.send_json(200,{"configured":bool(key) or bool(conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone())})
+                    except Exception: self.send_json(400,{"error":"invalid_immich_settings"})
                     return
 
                 if path == "/api/data":
