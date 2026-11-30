@@ -507,7 +507,7 @@
                   <p class="text-xs text-stone-500">Store inspiration, trial makeup, before-and-after, hairstyle references &amp; final event photos (device or Journiv/Immich).</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button id="open-immich-for-look-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">🖼️ Immich / Journiv</button>
+                  <button id="open-immich-for-look-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">🖼️ Browse Immich / Journiv</button>
                   <label class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer">
                     + Add Photo
                     <input id="look-photo-file-input" type="file" accept="image/*" class="hidden" />
@@ -4380,15 +4380,7 @@
       if (urlInp) urlInp.value = "";
     });
 
-    document.getElementById("open-immich-for-look-btn")?.addEventListener("click", () => {
-      const target = (state.studio?.immichUrl || "").trim();
-      if (target) {
-        window.open(target, "_blank", "noopener,noreferrer");
-      } else {
-        document.getElementById("edit-studio-btn")?.click();
-        showToast("Set your Journiv / Immich URL in Studio / Logo settings.");
-      }
-    });
+
 
 
     let immichPage=1, immichSelected=new Set();
