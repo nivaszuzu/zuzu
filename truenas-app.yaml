@@ -14,6 +14,6 @@ services:
       - "5392:8080"
     restart: unless-stopped
     volumes:
-      - source: /mnt/Nivas office nas/App_config/zuzu
+      - source: "/mnt/Nivas office nas/App_config/zuzu"
         target: /data
         type: bind
