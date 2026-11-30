@@ -25,3 +25,10 @@
 The app can browse Immich albums and attach selected thumbnail copies to a booking's Bridal Look & Reference Photos. In TrueNAS, set `IMMICH_BASE_URL=http://192.168.0.169:9875` for the Zuzu container (or the operator-approved URL for your network) and recreate the app. The app settings page displays this fixed URL and accepts an Immich API key; create a read-only key in Immich and save it there. The key is stored in Zuzu's SQLite database on the existing persistent data volume. It is never returned to the browser, written to local storage, or included in dataset exports.
 
 The server proxy allows only the Immich ping, album listing, album asset search, and thumbnail routes, validates asset/album UUIDs, and does not follow redirects. Browser-provided URLs cannot change the upstream destination. The existing Journiv link and manual photo upload remain available.
+
+
+## Booking Addresses, Payments, and Photo Imports
+
+New bookings include a client address field; plain addresses open as a Google Maps search, and pasted HTTP/HTTPS map links open directly. Invoices display the QR image saved in Studio Settings and provide a UPI app link with the current balance prefilled. Configure the Studio UPI ID for the payment link; customers can adjust the amount in their payment app when supported.
+
+Immich imports are available beside the booking/client photo, bridal reference photo, invoice showcase, campaign photo, studio logo, and payment QR uploads. Selected photos are copied into Zuzu as resized images. Sign in to Zuzu using the server username and password configured for the container before server syncing, Radicale sync, or saving the Immich API key. Existing local bookings are retained if the server database has no bookings yet.
