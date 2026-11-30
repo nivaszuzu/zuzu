@@ -1,18 +1,19 @@
 services:
-  zuzu-beauty-studio:
-    # Replace YOUR_GITHUB_USERNAME with your lowercase GitHub username
-    image: ghcr.io/YOUR_GITHUB_USERNAME/zuzu-beauty-studio:latest
-    container_name: zuzu-beauty-studio
+  zuzu:
+    image: ghcr.io/nivaszuzu/zuzu:latest
+    container_name: zuzu
     environment:
-      - DATA_DIR=/data
-      - DB_PATH=/data/zuzu_studio.db
-      - PORT=8080
-      - IMMICH_BASE_URL=http://192.168.0.169:9875
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=CHANGE_ME_STRONG_PASSWORD
+      ADMIN_PASSWORD: CHANGE_ME_STRONG_PASSWORD
+      ADMIN_USERNAME: nivas
+      DATA_DIR: /data
+      DB_PATH: /data/zuzu_studio.db
+      IMMICH_BASE_URL: http://192.168.0.169:9875
+      PORT: "8080"
+      RADICALE_ALLOW_HOSTS: 192.168.0.169
     ports:
-      - "8080:8080"
-    volumes:
-      # Replace /mnt/tank/zuzu-data with your TrueNAS ZFS dataset path
-      - /mnt/tank/zuzu-data:/data
+      - "5392:8080"
     restart: unless-stopped
+    volumes:
+      - source: /mnt/Nivas office nas/App_config/zuzu
+        target: /data
+        type: bind
