@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Python syntax
+        run: python -m py_compile server.py db.py
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
