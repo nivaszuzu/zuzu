@@ -1,15 +1,14 @@
 # Zuzu Beauty Studio — GitHub + TrueNAS YAML + iOS App
 
-## 1. Upload to GitHub (Auto-Builds Your Docker Image)
-1. Create a new GitHub repository (e.g. `zuzu-beauty-studio`).
-2. Upload all files from this unzipped folder (make sure `.github/workflows/docker-publish.yml` is included).
-3. GitHub Actions will automatically build and publish `ghcr.io/<your-github-username>/zuzu-beauty-studio:latest`.
-   *(In GitHub → Package settings, set the package visibility to Public, or log in on TrueNAS.)*
+## 1. Build & Publish the Docker Image
+- Pushing to `main` runs `.github/workflows/publish-image.yml` and publishes `ghcr.io/nivaszuzu/zuzu:latest`.
+- Set the GHCR package to Public, or configure TrueNAS to authenticate to GHCR.
 
-## 2. Deploy in TrueNAS (Install via YAML)
-1. Create a TrueNAS ZFS dataset (e.g. `tank/zuzu-data` → `/mnt/tank/zuzu-data`).
-2. In TrueNAS **Apps → Discover Apps → Custom App (Install via YAML)**, paste `truenas-app.yaml` (updating `YOUR_GITHUB_USERNAME` and `/mnt/tank/zuzu-data`).
-3. Open `http://<truenas-ip>:8080`!
+## 2. Deploy or Update in TrueNAS
+- The included `truenas-app.yaml` matches this deployment: image `ghcr.io/nivaszuzu/zuzu:latest`, port `5392`, and persistent data path `/mnt/Nivas office nas/App_config/zuzu`.
+- Before a first install, set a strong `ADMIN_PASSWORD`. Keep the volume path unchanged for existing installations so SQLite data remains attached.
+- After a new image is published, pull `ghcr.io/nivaszuzu/zuzu:latest` in TrueNAS **Apps → Installed → Configuration → Manage Container Images**, then restart or update the app.
+- Open `http://<truenas-ip>:5392`.
 
 ## 3. Install on iPhone (iOS Home Screen App)
 1. Open your TrueNAS URL in **Safari on iPhone**.
