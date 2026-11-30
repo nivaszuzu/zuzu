@@ -1,0 +1,17 @@
+services:
+  zuzu-beauty-studio:
+    # Replace YOUR_GITHUB_USERNAME with your lowercase GitHub username
+    image: ghcr.io/YOUR_GITHUB_USERNAME/zuzu-beauty-studio:latest
+    container_name: zuzu-beauty-studio
+    environment:
+      - DATA_DIR=/data
+      - DB_PATH=/data/zuzu_studio.db
+      - PORT=8080
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=CHANGE_ME_STRONG_PASSWORD
+    ports:
+      - "8080:8080"
+    volumes:
+      # Replace /mnt/tank/zuzu-data with your TrueNAS ZFS dataset path
+      - /mnt/tank/zuzu-data:/data
+    restart: unless-stopped

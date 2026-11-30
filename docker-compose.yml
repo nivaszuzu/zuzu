@@ -1,0 +1,15 @@
+services:
+  zuzu-beauty-studio:
+    build: .
+    container_name: zuzu-beauty-studio
+    env_file:
+      - .env
+    environment:
+      - DATA_DIR=/data
+      - DB_PATH=/data/zuzu_studio.db
+      - PORT=8080
+    ports:
+      - "8080:8080"
+    volumes:
+      - /mnt/tank/zuzu-data:/data
+    restart: unless-stopped
