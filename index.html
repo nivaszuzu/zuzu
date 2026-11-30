@@ -4438,29 +4438,57 @@
 
 
 
-    let immichPage=1, immichSelected=new Set();
+    let immichPage=1, immichSelected=new Set(), immichCursorHistory=[null], immichCursorMode=false, immichNextCursor=null, immichHasMore=false;
     async function loadImmichSettings(){try{const r=await fetch("/api/immich/config",{credentials:"same-origin"});if(!r.ok)return;const c=await r.json();document.getElementById("st-immich-api-url").value=c.baseUrl||"";document.getElementById("immich-config-status").textContent=c.configured?"Read-only key saved on this server.":"No API key saved.";}catch(e){}}
     document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}if (!_sessionCsrfToken) await refreshSessionMeta();if (_serverAuthRequired && !_serverAuthenticated) { showToast("Sign in to Zuzu before saving Immich settings."); return; }const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
     document.getElementById("st-test-immich-btn")?.addEventListener("click",testImmich);
     async function testImmich(){const r=await fetch("/api/immich/test",{credentials:"same-origin"});const x=await r.json().catch(()=>({}));document.getElementById("immich-config-status").textContent=x.connected?"Connected to Immich.":"Connection failed. Check server and read-only key.";if(x.connected)showToast("Immich connection successful");}
     async function loadImmichAlbums(){const r=await fetch("/api/immich/albums",{credentials:"same-origin"});if(!r.ok){showToast("Could not load Immich albums. Check settings.");return;}const a=await r.json();document.getElementById("immich-album-select").innerHTML='<option value="">Choose an Immich album</option>'+a.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.albumName||x.name||"Untitled album")+'</option>').join("");}
-    async function loadImmichPage(){const id=document.getElementById("immich-album-select").value,g=document.getElementById("immich-assets-grid");if(!id){g.innerHTML="";return;}g.innerHTML='<p class="col-span-full text-xs">Loading photos…</p>';const r=await fetch("/api/immich/assets?albumId="+encodeURIComponent(id)+"&page="+immichPage,{credentials:"same-origin"});if(!r.ok){g.innerHTML='<p class="col-span-full text-xs text-red-600">Could not load album photos.</p>';return;}const x=await r.json(),assets=x.assets||x.items||[];g.innerHTML=assets.map(a=>'<label class="relative"><img loading="lazy" src="/api/immich/thumbnail?id='+encodeURIComponent(a.id)+'" class="w-full aspect-square object-cover rounded-lg"/><input type="checkbox" class="absolute top-2 right-2" data-immich-id="'+escapeHtml(a.id)+'" '+(immichSelected.has(a.id)?"checked":"")+'/></label>').join("")||'<p class="col-span-full text-xs">No photos in this album.</p>';g.querySelectorAll("[data-immich-id]").forEach(c=>c.addEventListener("change",()=>c.checked?immichSelected.add(c.dataset.immichId):immichSelected.delete(c.dataset.immichId)));document.getElementById("immich-page-label").textContent="Page "+immichPage;}
+    function getImmichPageAssets(result) {
+      const bucket = result && result.assets;
+      if (Array.isArray(bucket)) return bucket;
+      if (bucket && Array.isArray(bucket.items)) return bucket.items;
+      return result && Array.isArray(result.items) ? result.items : [];
+    }
+    async function loadImmichPage() {
+      const id=document.getElementById("immich-album-select").value, grid=document.getElementById("immich-assets-grid");
+      if(!id){grid.innerHTML="";return;}
+      grid.innerHTML='<p class="col-span-full text-xs">Loading photos…</p>';
+      const params=new URLSearchParams({albumId:id,page:String(immichPage)});
+      const cursor=immichCursorHistory[immichPage-1];
+      if(cursor)params.set("cursor",cursor);
+      const res=await fetch("/api/immich/assets?"+params.toString(),{credentials:"same-origin"});
+      if(!res.ok){grid.innerHTML='<p class="col-span-full text-xs text-red-600">Could not load album photos. Check the Immich key permissions.</p>';return;}
+      const result=await res.json(), assets=getImmichPageAssets(result);
+      immichCursorMode=!!result.cursorMode;immichNextCursor=result.nextCursor||null;immichHasMore=!!result.hasMore;
+      grid.innerHTML=assets.map(a=>'<label class="relative"><img loading="lazy" src="/api/immich/thumbnail?id='+encodeURIComponent(a.id)+'" class="w-full aspect-square object-cover rounded-lg"/><input type="checkbox" class="absolute top-2 right-2" data-immich-id="'+escapeHtml(a.id)+'" '+(immichSelected.has(a.id)?"checked":"")+'/></label>').join("")||'<p class="col-span-full text-xs">No photos in this album.</p>';
+      grid.querySelectorAll("[data-immich-id]").forEach(c=>c.addEventListener("change",()=>{const id=c.dataset.immichId;if(c.checked){if(immichSelected.size>=12){c.checked=false;showToast("Choose up to 12 photos at a time.");return;}immichSelected.add(id);}else immichSelected.delete(id);}));
+      document.getElementById("immich-page-label").textContent="Page "+immichPage;
+      document.getElementById("immich-prev-btn").disabled=immichPage<=1;
+      document.getElementById("immich-next-btn").disabled=!immichHasMore;
+    }
     document.getElementById("open-immich-for-look-btn")?.addEventListener("click",async()=>{const p=document.getElementById("immich-picker");p.classList.toggle("hidden");if(!p.classList.contains("hidden"))await loadImmichAlbums();});
-    document.getElementById("immich-album-select")?.addEventListener("change",()=>{immichPage=1;immichSelected.clear();loadImmichPage();});
+    document.getElementById("immich-album-select")?.addEventListener("change",()=>{immichPage=1;immichCursorHistory=[null];immichCursorMode=false;immichNextCursor=null;immichHasMore=false;immichSelected.clear();loadImmichPage();});
     document.getElementById("immich-test-btn")?.addEventListener("click",testImmich);
     document.getElementById("immich-prev-btn")?.addEventListener("click",()=>{if(immichPage>1){immichPage--;loadImmichPage();}});
-    document.getElementById("immich-next-btn")?.addEventListener("click",()=>{immichPage++;loadImmichPage();});
-    document.getElementById("immich-attach-btn")?.addEventListener("click",async()=>{const o=state.orders.find(x=>x.id===state.activeOrderId);if(!o||!immichSelected.size){showToast("Select one or more photos first.");return;}const cat=document.getElementById("look-photo-category")?.value||"Inspiration";for(const id of immichSelected){const r=await fetch("/api/immich/thumbnail?id="+encodeURIComponent(id),{credentials:"same-origin"});if(!r.ok)continue;const blob=await r.blob(),url=await new Promise(resolve=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.readAsDataURL(blob);});addLookPhotoEntry(o,url,cat,"Copied from Immich");}immichSelected.clear();document.getElementById("immich-picker").classList.add("hidden");showToast("Photo copies attached to this booking");});
-
+    document.getElementById("immich-next-btn")?.addEventListener("click",()=>{if(!immichHasMore)return;if(immichCursorMode&&immichNextCursor)immichCursorHistory[immichPage]=immichNextCursor;immichPage++;loadImmichPage();});
+    document.getElementById("immich-attach-btn")?.addEventListener("click",async()=>{
+      const o=state.orders.find(x=>x.id===state.activeOrderId), selected=Array.from(immichSelected);
+      if(!o||!selected.length){showToast("Select one or more photos first.");return;}
+      let copied=0;
+      for(const id of selected){try{const url=await compressImmichCopy(id);addLookPhotoEntry(o,url,document.getElementById("look-photo-category")?.value||"Inspiration","Copied from Immich");copied++;}catch(e){}}
+      immichSelected.clear();document.getElementById("immich-picker").classList.add("hidden");
+      showToast(copied?copied+" photo copy/copies attached to this booking.":"Could not import the selected photos.");
+    });
 
     function syncBookingAddressMapLink() {
       const input=document.getElementById("order-address"), link=document.getElementById("order-address-map-link");
       if(!input||!link)return; const value=input.value.trim(); link.href=getGoogleMapsUrl(value)||"#"; link.classList.toggle("hidden",!value);
     }
     document.getElementById("order-address")?.addEventListener("input",syncBookingAddressMapLink);
-    let sharedImmichPage=1, sharedImmichSelected=new Set(), sharedImmichMultiple=false, sharedImmichOnSelect=null, sharedImmichBusy=false;
+    let sharedImmichPage=1, sharedImmichSelected=new Set(), sharedImmichMultiple=false, sharedImmichOnSelect=null, sharedImmichBusy=false, sharedImmichCursorHistory=[null], sharedImmichCursorMode=false, sharedImmichNextCursor=null, sharedImmichHasMore=false;
     async function openSharedImmichPicker({multiple=false,onSelect}={}) {
-      sharedImmichMultiple=!!multiple; sharedImmichOnSelect=typeof onSelect==="function"?onSelect:null; sharedImmichPage=1; sharedImmichSelected.clear();
+      sharedImmichMultiple=!!multiple; sharedImmichOnSelect=typeof onSelect==="function"?onSelect:null; sharedImmichPage=1; sharedImmichCursorHistory=[null]; sharedImmichCursorMode=false; sharedImmichNextCursor=null; sharedImmichHasMore=false; sharedImmichSelected.clear();
       document.getElementById("immich-shared-mode").textContent=sharedImmichMultiple?"Select up to 12 photos. Zuzu saves resized copies.":"Select one photo. Zuzu saves a resized copy.";
       document.getElementById("immich-shared-picker").classList.remove("hidden"); await loadSharedImmichAlbums();
     }
@@ -4471,23 +4499,30 @@
       const albums=await res.json();sel.innerHTML='<option value="">Choose an album</option>'+albums.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.albumName||a.name||"Untitled album")+'</option>').join("");
     }
     async function loadSharedImmichPage() {
-      const album=document.getElementById("immich-shared-album-select").value, grid=document.getElementById("immich-shared-assets-grid"); if(!album){grid.innerHTML="";return;}
+      const album=document.getElementById("immich-shared-album-select").value, grid=document.getElementById("immich-shared-assets-grid");
+      if(!album){grid.innerHTML="";return;}
       grid.innerHTML='<p class="col-span-full text-xs text-stone-500">Loading photos…</p>';
-      const res=await fetch("/api/immich/assets?albumId="+encodeURIComponent(album)+"&page="+sharedImmichPage,{credentials:"same-origin"});
-      if(!res.ok){grid.innerHTML='<p class="col-span-full text-xs text-red-600">Could not load this album.</p>';return;}
-      const result=await res.json(), assets=result.assets||result.items||[];
+      const params=new URLSearchParams({albumId:album,page:String(sharedImmichPage)});
+      const cursor=sharedImmichCursorHistory[sharedImmichPage-1];
+      if(cursor)params.set("cursor",cursor);
+      const res=await fetch("/api/immich/assets?"+params.toString(),{credentials:"same-origin"});
+      if(!res.ok){grid.textContent="Could not load this album. Check the Immich key permissions.";return;}
+      const result=await res.json(), assets=getImmichPageAssets(result);
+      sharedImmichCursorMode=!!result.cursorMode;sharedImmichNextCursor=result.nextCursor||null;sharedImmichHasMore=!!result.hasMore;
       grid.innerHTML=assets.map(a=>'<label class="relative cursor-pointer"><img loading="lazy" src="/api/immich/thumbnail?id='+encodeURIComponent(a.id)+'" class="w-full aspect-square object-cover rounded-lg border border-stone-200"/><input type="checkbox" class="absolute top-2 right-2 h-5 w-5" data-shared-immich-id="'+escapeHtml(a.id)+'" '+(sharedImmichSelected.has(a.id)?"checked":"")+'/></label>').join("")||'<p class="col-span-full text-xs text-stone-500">No photos in this album.</p>';
       grid.querySelectorAll("[data-shared-immich-id]").forEach(c=>c.addEventListener("change",()=>{const id=c.dataset.sharedImmichId;if(c.checked){if(!sharedImmichMultiple)sharedImmichSelected.clear();if(sharedImmichSelected.size>=12){c.checked=false;showToast("Choose up to 12 photos at a time.");return;}sharedImmichSelected.add(id);}else sharedImmichSelected.delete(id);if(!sharedImmichMultiple)loadSharedImmichPage();}));
       document.getElementById("immich-shared-page-label").textContent="Page "+sharedImmichPage;
+      document.getElementById("immich-shared-prev-btn").disabled=sharedImmichPage<=1;
+      document.getElementById("immich-shared-next-btn").disabled=!sharedImmichHasMore;
     }
     async function compressImmichCopy(id) {
       const res=await fetch("/api/immich/thumbnail?id="+encodeURIComponent(id),{credentials:"same-origin"});if(!res.ok)throw new Error("Could not download a selected photo");
       const objectUrl=URL.createObjectURL(await res.blob());
       try{const image=new Image();image.src=objectUrl;await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("Could not read selected photo"));});const scale=Math.min(1,360/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL("image/jpeg",0.8);}finally{URL.revokeObjectURL(objectUrl);}
     }
-    document.getElementById("immich-shared-album-select")?.addEventListener("change",()=>{sharedImmichPage=1;sharedImmichSelected.clear();loadSharedImmichPage();});
+    document.getElementById("immich-shared-album-select")?.addEventListener("change",()=>{sharedImmichPage=1;sharedImmichCursorHistory=[null];sharedImmichCursorMode=false;sharedImmichNextCursor=null;sharedImmichHasMore=false;sharedImmichSelected.clear();loadSharedImmichPage();});
     document.getElementById("immich-shared-prev-btn")?.addEventListener("click",()=>{if(sharedImmichPage>1){sharedImmichPage--;loadSharedImmichPage();}});
-    document.getElementById("immich-shared-next-btn")?.addEventListener("click",()=>{sharedImmichPage++;loadSharedImmichPage();});
+    document.getElementById("immich-shared-next-btn")?.addEventListener("click",()=>{if(!sharedImmichHasMore)return;if(sharedImmichCursorMode&&sharedImmichNextCursor)sharedImmichCursorHistory[sharedImmichPage]=sharedImmichNextCursor;sharedImmichPage++;loadSharedImmichPage();});
     document.getElementById("immich-shared-test-btn")?.addEventListener("click",testImmich);
     document.getElementById("immich-shared-close-btn")?.addEventListener("click",()=>document.getElementById("immich-shared-picker").classList.add("hidden"));
     document.getElementById("immich-shared-picker")?.addEventListener("click",e=>{if(e.target.id==="immich-shared-picker")e.currentTarget.classList.add("hidden");});
