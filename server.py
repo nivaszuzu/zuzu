@@ -67,7 +67,7 @@ ALLOWED_STATIC = {
 IMMICH_BASE_URL = os.environ.get("IMMICH_BASE_URL", "http://192.168.0.169:9875").rstrip("/")
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl): return None
-_IMMICH_OPENER = urllib.request.build_opener(_NoRedirect())
+_IMMICH_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 def _immich_call(api_key, path, payload=None):
     if not path.startswith("/") or ".." in path or path.startswith("//"): raise ValueError("bad path")
     data = json.dumps(payload).encode() if payload is not None else None
