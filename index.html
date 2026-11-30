@@ -262,6 +262,7 @@
                 Choose Photo
                 <input id="new-order-photo-input" type="file" accept="image/*" class="hidden" />
               </label>
+              <button id="new-order-immich-btn" type="button" class="inline-block text-sm font-semibold px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
             </div>
           </div>
 
@@ -269,6 +270,13 @@
             <div>
               <label for="order-name" class="block text-sm font-medium text-stone-700 mb-1">Client / Booking Name</label>
               <input id="order-name" type="text" placeholder="e.g. Bridal - Priya (#105)" class="w-full rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" required />
+            </div>
+            <div>
+              <label for="order-address" class="block text-sm font-medium text-stone-700 mb-1">Client Address</label>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="order-address" type="text" maxlength="500" autocomplete="street-address" placeholder="House, street, area, or paste a map link" class="flex-1 min-w-0 rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" />
+                <a id="order-address-map-link" class="hidden inline-flex items-center justify-center px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold" target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>
+              </div>
             </div>
             <div>
               <label for="order-phone" class="block text-sm font-medium text-stone-700 mb-1">Phone Number</label>
@@ -363,6 +371,7 @@
                   Change Photo
                   <input id="active-order-photo-input" type="file" accept="image/*" class="hidden" />
                 </label>
+                <button id="active-order-immich-btn" type="button" class="text-xs font-semibold text-indigo-700 hover:underline">Choose from Immich</button>
               </div>
 
               <div class="flex-1 min-w-0 space-y-3">
@@ -373,6 +382,7 @@
                   </div>
                   <div id="active-order-phone-wrap" class="mt-2 space-y-2"></div>
                   <p id="active-order-meta" class="text-sm text-stone-500 mt-1.5 break-words"></p>
+                  <a id="active-order-address" class="hidden text-sm text-indigo-700 underline break-words" target="_blank" rel="noopener noreferrer"></a>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
@@ -984,6 +994,7 @@
               🖼️ Add Photo / 🎥 Video
               <input id="camp-media-input" type="file" accept="image/*,video/*" class="hidden" />
             </label>
+            <button id="camp-media-immich-btn" type="button" class="text-sm font-semibold px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Choose photo from Immich</button>
             <span id="camp-media-status" class="text-xs text-stone-500">No photo or video attached yet</span>
             <button id="camp-clear-media-btn" type="button" class="hidden text-xs font-semibold text-red-600">Remove Media</button>
           </div>
@@ -1119,6 +1130,7 @@
             <p class="text-xs font-semibold text-stone-500 uppercase">Billed To</p>
             <p id="inv-client" class="text-base font-bold text-stone-900 mt-0.5 break-words"></p>
             <p id="inv-client-phone" class="text-sm text-stone-600"></p>
+            <a id="inv-client-address" class="hidden text-sm text-indigo-700 underline break-words mt-1" target="_blank" rel="noopener noreferrer"></a>
           </div>
           <div>
             <p class="text-xs font-semibold text-stone-500 uppercase">Event Schedule</p>
@@ -1151,10 +1163,12 @@
 
         <div class="border-t border-stone-200 pt-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 text-base">
           <div id="inv-qr-box" class="hidden flex items-center gap-3 p-2.5 rounded-xl border border-stone-200 bg-stone-50/70 w-fit">
-            <img id="inv-qr-img" src="" alt="Scan to Pay QR" class="w-24 h-24 object-contain bg-white rounded-lg border border-stone-200 p-1" />
+            <a id="inv-qr-pay-link" class="block" aria-label="Open UPI payment app"><img id="inv-qr-img" src="" alt="Scan to Pay QR" class="w-24 h-24 object-contain bg-white rounded-lg border border-stone-200 p-1" /></a>
             <div class="text-xs text-stone-600">
               <p class="font-bold text-stone-900">Scan &amp; Pay</p>
               <p id="inv-qr-upi-label" class="break-all"></p>
+              <a id="inv-upi-pay-link" class="hidden mt-1 inline-block font-semibold text-indigo-700 underline">Tap to pay balance in UPI app</a>
+              <p id="inv-upi-edit-hint" class="hidden mt-1 text-[11px] text-stone-500">The UPI app may let you edit the amount before paying.</p>
             </div>
           </div>
           <div class="flex flex-col items-end space-y-1 sm:ml-auto w-full sm:w-auto">
@@ -1186,6 +1200,7 @@
               + Add Bridal Work Photo(s)
               <input id="inv-work-photos-input" type="file" accept="image/*" multiple class="hidden" />
             </label>
+            <button id="inv-work-photos-immich-btn" type="button" class="no-print text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700">Add from Immich</button>
           </div>
           <div id="inv-work-photos-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </div>
@@ -1213,6 +1228,7 @@
               Upload New Logo
               <input id="st-logo-input" type="file" accept="image/*" class="hidden" />
             </label>
+            <button id="st-logo-immich-btn" type="button" class="inline-block text-xs font-semibold px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
           </div>
         </div>
         <div class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2">
@@ -1262,7 +1278,8 @@
               📷 Upload QR Image
               <input id="st-qr-input" type="file" accept="image/*" class="hidden" />
             </label>
-            <button id="st-qr-clear-btn" type="button" class="hidden text-xs font-semibold px-2.5 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50">Remove QR</button>
+            <button id="st-qr-immich-btn" type="button" class="inline-block text-xs font-semibold px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700">Choose from Immich</button>
+            <button id="st-qr-clear-btn type="button" class="hidden text-xs font-semibold px-2.5 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50">Remove QR</button>
           </div>
         </div>
 
@@ -1308,7 +1325,17 @@
     </div>
   </div>
 
-  <script>
+    <div id="immich-shared-picker" class="hidden fixed inset-0 z-[70] bg-stone-900/60 p-3 sm:p-6 flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-xl border border-indigo-100 w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between gap-3"><div><h2 class="text-lg font-bold text-stone-900">Choose photos from Immich</h2><p id="immich-shared-mode" class="text-xs text-stone-500">Select photo(s); Zuzu saves a resized copy.</p></div><button id="immich-shared-close-btn" type="button" class="rounded-xl border px-3 py-2 text-sm font-semibold">Close</button></div>
+      <div class="flex gap-2"><select id="immich-shared-album-select" class="min-w-0 flex-1 rounded-xl border bg-white px-3 py-2.5 text-sm"><option value="">Choose an album</option></select><button id="immich-shared-test-btn" type="button" class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700">Test connection</button></div>
+      <div id="immich-shared-assets-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 min-h-12"></div>
+      <div class="flex items-center justify-between gap-2"><button id="immich-shared-prev-btn" type="button" class="rounded-lg border bg-white px-3 py-2 text-xs">← Previous</button><span id="immich-shared-page-label" class="text-xs text-stone-500">Page 1</span><button id="immich-shared-next-btn" type="button" class="rounded-lg border bg-white px-3 py-2 text-xs">Next →</button></div>
+      <button id="immich-shared-choose-btn" type="button" class="w-full rounded-xl bg-indigo-600 px-3 py-3 text-sm font-semibold text-white">Use selected photos</button>
+    </div>
+  </div>
+
+<script>
     function addDaysISO(days) {
       const d = new Date();
       d.setDate(d.getDate() + days);
@@ -1550,6 +1577,7 @@
     });
 
     async function saveState() {
+      if (!_sessionCsrfToken) await refreshSessionMeta();
       setSyncBadge("● Saving...", "saving");
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       if (!navigator.onLine) {
@@ -2191,6 +2219,12 @@
       document.getElementById("active-order-title").textContent = order.name;
       document.getElementById("active-order-meta").textContent =
         `${evs.length} event day(s)${order.syncedToRadicale ? " • Synced 2-way with Radicale" : ""}`;
+      const addressLink = document.getElementById("active-order-address");
+      if (addressLink) {
+        addressLink.textContent = order.address ? "📍 " + order.address : "";
+        addressLink.href = order.address ? getGoogleMapsUrl(order.address) : "#";
+        addressLink.classList.toggle("hidden", !order.address);
+      }
 
       const phoneWrap = document.getElementById("active-order-phone-wrap");
       const bookingPwaUrl = `${window.location.origin}${window.location.pathname}?bookingId=${encodeURIComponent(order.id)}`;
@@ -4385,7 +4419,7 @@
 
     let immichPage=1, immichSelected=new Set();
     async function loadImmichSettings(){try{const r=await fetch("/api/immich/config",{credentials:"same-origin"});if(!r.ok)return;const c=await r.json();document.getElementById("st-immich-api-url").value=c.baseUrl||"";document.getElementById("immich-config-status").textContent=c.configured?"Read-only key saved on this server.":"No API key saved.";}catch(e){}}
-    document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
+    document.getElementById("st-save-immich-btn")?.addEventListener("click",async()=>{const key=document.getElementById("st-immich-api-key").value.trim();if(!key){showToast("Enter a read-only Immich API key.");return;}if (!_sessionCsrfToken) await refreshSessionMeta();const headers={"Content-Type":"application/json"};if(_sessionCsrfToken)headers["X-CSRF-Token"]=_sessionCsrfToken;const r=await fetch("/api/immich/config",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({baseUrl:document.getElementById("st-immich-api-url").value,apiKey:key})});document.getElementById("st-immich-api-key").value="";if(!r.ok){showToast("Could not save Immich settings.");return;}document.getElementById("immich-config-status").textContent="API key saved securely on this server.";showToast("Immich key saved");});
     document.getElementById("st-test-immich-btn")?.addEventListener("click",testImmich);
     async function testImmich(){const r=await fetch("/api/immich/test",{credentials:"same-origin"});const x=await r.json().catch(()=>({}));document.getElementById("immich-config-status").textContent=x.connected?"Connected to Immich.":"Connection failed. Check server and read-only key.";if(x.connected)showToast("Immich connection successful");}
     async function loadImmichAlbums(){const r=await fetch("/api/immich/albums",{credentials:"same-origin"});if(!r.ok){showToast("Could not load Immich albums. Check settings.");return;}const a=await r.json();document.getElementById("immich-album-select").innerHTML='<option value="">Choose an Immich album</option>'+a.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.albumName||x.name||"Untitled album")+'</option>').join("");}
@@ -4396,6 +4430,69 @@
     document.getElementById("immich-prev-btn")?.addEventListener("click",()=>{if(immichPage>1){immichPage--;loadImmichPage();}});
     document.getElementById("immich-next-btn")?.addEventListener("click",()=>{immichPage++;loadImmichPage();});
     document.getElementById("immich-attach-btn")?.addEventListener("click",async()=>{const o=state.orders.find(x=>x.id===state.activeOrderId);if(!o||!immichSelected.size){showToast("Select one or more photos first.");return;}const cat=document.getElementById("look-photo-category")?.value||"Inspiration";for(const id of immichSelected){const r=await fetch("/api/immich/thumbnail?id="+encodeURIComponent(id),{credentials:"same-origin"});if(!r.ok)continue;const blob=await r.blob(),url=await new Promise(resolve=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.readAsDataURL(blob);});addLookPhotoEntry(o,url,cat,"Copied from Immich");}immichSelected.clear();document.getElementById("immich-picker").classList.add("hidden");showToast("Photo copies attached to this booking");});
+
+
+    function getGoogleMapsUrl(value) {
+      const textValue=String(value||"").trim(); if(!textValue)return "";
+      try { const parsed=new URL(textValue); if(parsed.protocol==="http:"||parsed.protocol==="https:")return parsed.href; } catch(e) {}
+      return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(textValue);
+    }
+    function syncBookingAddressMapLink() {
+      const input=document.getElementById("order-address"), link=document.getElementById("order-address-map-link");
+      if(!input||!link)return; const value=input.value.trim(); link.href=getGoogleMapsUrl(value)||"#"; link.classList.toggle("hidden",!value);
+    }
+    document.getElementById("order-address")?.addEventListener("input",syncBookingAddressMapLink);
+    let sharedImmichPage=1, sharedImmichSelected=new Set(), sharedImmichMultiple=false, sharedImmichOnSelect=null, sharedImmichBusy=false;
+    async function openSharedImmichPicker({multiple=false,onSelect}={}) {
+      sharedImmichMultiple=!!multiple; sharedImmichOnSelect=typeof onSelect==="function"?onSelect:null; sharedImmichPage=1; sharedImmichSelected.clear();
+      document.getElementById("immich-shared-mode").textContent=sharedImmichMultiple?"Select up to 12 photos. Zuzu saves resized copies.":"Select one photo. Zuzu saves a resized copy.";
+      document.getElementById("immich-shared-picker").classList.remove("hidden"); await loadSharedImmichAlbums();
+    }
+    async function loadSharedImmichAlbums() {
+      const sel=document.getElementById("immich-shared-album-select"); sel.innerHTML='<option value="">Loading albums…</option>';
+      const res=await fetch("/api/immich/albums",{credentials:"same-origin"});
+      if(!res.ok){sel.innerHTML='<option value="">Album list unavailable</option>';showToast("Could not load Immich albums. Check the saved key and connection.");return;}
+      const albums=await res.json();sel.innerHTML='<option value="">Choose an album</option>'+albums.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.albumName||a.name||"Untitled album")+'</option>').join("");
+    }
+    async function loadSharedImmichPage() {
+      const album=document.getElementById("immich-shared-album-select").value, grid=document.getElementById("immich-shared-assets-grid"); if(!album){grid.innerHTML="";return;}
+      grid.innerHTML='<p class="col-span-full text-xs text-stone-500">Loading photos…</p>';
+      const res=await fetch("/api/immich/assets?albumId="+encodeURIComponent(album)+"&page="+sharedImmichPage,{credentials:"same-origin"});
+      if(!res.ok){grid.innerHTML='<p class="col-span-full text-xs text-red-600">Could not load this album.</p>';return;}
+      const result=await res.json(), assets=result.assets||result.items||[];
+      grid.innerHTML=assets.map(a=>'<label class="relative cursor-pointer"><img loading="lazy" src="/api/immich/thumbnail?id='+encodeURIComponent(a.id)+'" class="w-full aspect-square object-cover rounded-lg border border-stone-200"/><input type="checkbox" class="absolute top-2 right-2 h-5 w-5" data-shared-immich-id="'+escapeHtml(a.id)+'" '+(sharedImmichSelected.has(a.id)?"checked":"")+'/></label>').join("")||'<p class="col-span-full text-xs text-stone-500">No photos in this album.</p>';
+      grid.querySelectorAll("[data-shared-immich-id]").forEach(c=>c.addEventListener("change",()=>{const id=c.dataset.sharedImmichId;if(c.checked){if(!sharedImmichMultiple)sharedImmichSelected.clear();if(sharedImmichSelected.size>=12){c.checked=false;showToast("Choose up to 12 photos at a time.");return;}sharedImmichSelected.add(id);}else sharedImmichSelected.delete(id);if(!sharedImmichMultiple)loadSharedImmichPage();}));
+      document.getElementById("immich-shared-page-label").textContent="Page "+sharedImmichPage;
+    }
+    async function compressImmichCopy(id) {
+      const res=await fetch("/api/immich/thumbnail?id="+encodeURIComponent(id),{credentials:"same-origin"});if(!res.ok)throw new Error("Could not download a selected photo");
+      const objectUrl=URL.createObjectURL(await res.blob());
+      try{const image=new Image();image.src=objectUrl;await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("Could not read selected photo"));});const scale=Math.min(1,720/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL("image/jpeg",0.84);}finally{URL.revokeObjectURL(objectUrl);}
+    }
+    document.getElementById("immich-shared-album-select")?.addEventListener("change",()=>{sharedImmichPage=1;sharedImmichSelected.clear();loadSharedImmichPage();});
+    document.getElementById("immich-shared-prev-btn")?.addEventListener("click",()=>{if(sharedImmichPage>1){sharedImmichPage--;loadSharedImmichPage();}});
+    document.getElementById("immich-shared-next-btn")?.addEventListener("click",()=>{sharedImmichPage++;loadSharedImmichPage();});
+    document.getElementById("immich-shared-test-btn")?.addEventListener("click",testImmich);
+    document.getElementById("immich-shared-close-btn")?.addEventListener("click",()=>document.getElementById("immich-shared-picker").classList.add("hidden"));
+    document.getElementById("immich-shared-picker")?.addEventListener("click",e=>{if(e.target.id==="immich-shared-picker")e.currentTarget.classList.add("hidden");});
+    document.getElementById("immich-shared-choose-btn")?.addEventListener("click",async()=>{
+      if(sharedImmichBusy)return;if(!sharedImmichSelected.size){showToast("Select one or more photos first.");return;}
+      sharedImmichBusy=true;const button=document.getElementById("immich-shared-choose-btn");button.disabled=true;button.textContent="Importing photos…";
+      try{const photos=[];for(const id of sharedImmichSelected)photos.push(await compressImmichCopy(id));document.getElementById("immich-shared-picker").classList.add("hidden");if(sharedImmichOnSelect)await sharedImmichOnSelect(photos);}
+      catch(e){showToast(e.message||"Could not import selected photos.");}
+      finally{sharedImmichBusy=false;button.disabled=false;button.textContent="Use selected photos";}
+    });
+    document.getElementById("new-order-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({onSelect:photos=>{pendingNewOrderPhoto=photos[0]||"";document.getElementById("new-order-photo-preview").innerHTML=pendingNewOrderPhoto?'<img src="'+pendingNewOrderPhoto+'" class="w-full h-full object-cover"/>':"👩🏻";}}));
+    document.getElementById("active-order-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({onSelect:photos=>{const o=state.orders.find(x=>x.id===state.activeOrderId);if(!o||!photos[0])return;o.photo=photos[0];saveState();renderAll();showToast("Updated client photo from Immich.");}}));
+    document.getElementById("inv-work-photos-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({multiple:true,onSelect:photos=>{const o=state.orders.find(x=>x.id===state.activeOrderId);if(!o)return;if(!Array.isArray(o.workPhotos))o.workPhotos=[];photos.forEach(url=>o.workPhotos.push({id:"wp-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),url,caption:"Imported from Immich"}));saveState();renderInvoiceWorkPhotos(o);showToast("Imported photos from Immich.");}}));
+    document.getElementById("camp-media-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({onSelect:photos=>{const dataUrl=photos[0];if(!dataUrl)return;pendingCampaignMedia={dataUrl,type:"image",name:"Immich photo"};document.getElementById("camp-media-status").textContent="Photo attached from Immich";document.getElementById("camp-media-preview").innerHTML='<img src="'+dataUrl+'" class="max-h-48 rounded-xl border border-rose-200 object-cover"/>';document.getElementById("camp-media-preview").classList.remove("hidden");document.getElementById("camp-clear-media-btn").classList.remove("hidden");}}));
+    document.getElementById("st-logo-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({onSelect:photos=>{pendingStudioLogo=photos[0]||"";if(pendingStudioLogo)document.getElementById("st-logo-preview").src=pendingStudioLogo;}}));
+    document.getElementById("st-qr-immich-btn")?.addEventListener("click",()=>openSharedImmichPicker({onSelect:photos=>{pendingStudioQr=photos[0]||"";syncStudioQrPreview(pendingStudioQr);}}));
+    function buildUpiPaymentUri(vpa,payeeName,invoiceId,balance) {
+      const account=String(vpa||"").trim(), amount=Number(balance||0);if(!account||!Number.isFinite(amount)||amount<=0)return "";
+      const p=new URLSearchParams({pa:account,pn:String(payeeName||"Zuzu Beauty Studio"),am:amount.toFixed(2),cu:"INR",tn:"Invoice "+String(invoiceId)+" balance"});
+      return "upi://pay?"+p.toString();
+    }
 
     function getAllStudioExpenses() {
       const manual = Array.isArray(state.expenses) ? state.expenses : [];
@@ -5161,14 +5258,24 @@
           const invQrBox = document.getElementById("inv-qr-box");
       const invQrImg = document.getElementById("inv-qr-img");
       const invQrUpi = document.getElementById("inv-qr-upi-label");
+      const upiPayLink = document.getElementById("inv-upi-pay-link");
+      const upiQrLink = document.getElementById("inv-qr-pay-link");
+      const upiPayUri = buildUpiPaymentUri(state.studio.upi, state.studio.name, order.id, Math.max(0, Number(t.balance || 0)));
+      const hasQr = isSafeImageDataUrl(state.studio.qrCode);
       if (invQrBox && invQrImg) {
-        if (isSafeImageDataUrl(state.studio.qrCode)) {
-          invQrImg.src = state.studio.qrCode;
-          if (invQrUpi) invQrUpi.textContent = state.studio.upi || "";
-          invQrBox.classList.remove("hidden");
-        } else {
-          invQrBox.classList.add("hidden");
+        invQrImg.src = hasQr ? state.studio.qrCode : "";
+        invQrImg.classList.toggle("hidden", !hasQr);
+        if (invQrUpi) invQrUpi.textContent = state.studio.upi || "";
+        if (upiQrLink) {
+          if (upiPayUri) { upiQrLink.href = upiPayUri; upiQrLink.classList.remove("pointer-events-none"); }
+          else { upiQrLink.removeAttribute("href"); upiQrLink.classList.add("pointer-events-none"); }
         }
+        if (upiPayLink) {
+          if (upiPayUri) { upiPayLink.href = upiPayUri; upiPayLink.classList.remove("hidden"); }
+          else { upiPayLink.removeAttribute("href"); upiPayLink.classList.add("hidden"); }
+        }
+        document.getElementById("inv-upi-edit-hint")?.classList.toggle("hidden", !upiPayUri);
+        invQrBox.classList.toggle("hidden", !hasQr && !upiPayUri);
       }
       renderInvoiceWorkPhotos(order);
         });
@@ -5244,23 +5351,20 @@
     }
 
     async function caldavRequest(method, targetUrl, body, extraHeaders) {
+      if (!_sessionCsrfToken) await refreshSessionMeta();
       const headers = { ...(extraHeaders || {}) };
-      if (state.radicale.username) {
-        headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
+      if (state.radicale.username) headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
+      const proxyHeaders = { "Content-Type": "application/json" };
+      if (_sessionCsrfToken) proxyHeaders["X-CSRF-Token"] = _sessionCsrfToken;
+      const proxyRes = await fetch("/api/radicale-proxy", { method: "POST", credentials: "same-origin", headers: proxyHeaders, body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" }) });
+      if (proxyRes.status === 404) {
+        const res = await fetch(targetUrl, { method, headers, body });
+        return { ok: res.ok, status: res.status, text: await res.text() };
       }
-      try {
-        const proxyRes = await fetch("/api/radicale-proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" })
-        });
-        if (proxyRes.status !== 404) {
-          const data = await proxyRes.json();
-          return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
-        }
-      } catch (e) {}
-      const res = await fetch(targetUrl, { method, headers, body });
-      return { ok: res.ok, status: res.status, text: await res.text() };
+      let data = {};
+      try { data = await proxyRes.json(); } catch (e) {}
+      if (!proxyRes.ok || !data || typeof data.status !== "number") throw new Error(data.detail || data.error || `HTTP ${proxyRes.status}`);
+      return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
     }
 
     async function pushOrderToRadicale(order) {
@@ -5618,6 +5722,7 @@
       e.preventDefault();
       const name = document.getElementById("order-name").value.trim();
       const phone = document.getElementById("order-phone").value.trim();
+      const address = document.getElementById("order-address").value.trim();
       const notes = document.getElementById("order-notes").value.trim();
       const packageName = document.getElementById("order-package").value;
       const packagePrice = Number(document.getElementById("order-price").value || 0);
@@ -5652,7 +5757,7 @@
       const combinedPkgNotes = getOrderCombinedPackageNotes({ packageNotes: mergedNotesBase, extraPackages });
       const newOrder = {
         id: Date.now(),
-        name, phone, photo: pendingNewOrderPhoto, notes, personalDetails: {},
+        name, phone, address, photo: pendingNewOrderPhoto, notes, personalDetails: {},
         date: events[0]?.date || "", events,
         packageName: combinedPkgLabel,
         basePackageName: effectiveBasePkgName,
@@ -5667,6 +5772,8 @@
       document.getElementById("new-order-photo-preview").innerHTML = "👩🏻";
       document.getElementById("order-name").value = "";
       document.getElementById("order-phone").value = "";
+      document.getElementById("order-address").value = "";
+      syncBookingAddressMapLink();
       document.getElementById("order-notes").value = "";
       document.getElementById("order-price").value = "";
       document.getElementById("order-package-notes").value = "";
@@ -5762,6 +5869,12 @@
       setTxt("inv-date", `Issued: ${addDaysISO(0)}`);
       setTxt("inv-client", order.name);
       setTxt("inv-client-phone", order.phone || "");
+      const invoiceAddress = document.getElementById("inv-client-address");
+      if (invoiceAddress) {
+        invoiceAddress.textContent = order.address ? "📍 " + order.address : "";
+        invoiceAddress.href = order.address ? getGoogleMapsUrl(order.address) : "#";
+        invoiceAddress.classList.toggle("hidden", !order.address);
+      }
 
       const invEvEl = document.getElementById("inv-event-date");
       if (invEvEl) {
