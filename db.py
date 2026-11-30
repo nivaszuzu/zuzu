@@ -74,6 +74,8 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS immich_settings (id TEXT PRIMARY KEY CHECK(id='default'), api_key TEXT NOT NULL, updated_at INTEGER NOT NULL);
+
     CREATE TABLE IF NOT EXISTS studio_settings (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
