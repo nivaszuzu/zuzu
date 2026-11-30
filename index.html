@@ -5231,23 +5231,30 @@
     }
 
     async function caldavRequest(method, targetUrl, body, extraHeaders) {
+      if (!_sessionCsrfToken) await refreshSessionMeta();
       const headers = { ...(extraHeaders || {}) };
       if (state.radicale.username) {
         headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
       }
-      try {
-        const proxyRes = await fetch("/api/radicale-proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" })
-        });
-        if (proxyRes.status !== 404) {
-          const data = await proxyRes.json();
-          return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
-        }
-      } catch (e) {}
-      const res = await fetch(targetUrl, { method, headers, body });
-      return { ok: res.ok, status: res.status, text: await res.text() };
+      const proxyHeaders = { "Content-Type": "application/json" };
+      if (_sessionCsrfToken) proxyHeaders["X-CSRF-Token"] = _sessionCsrfToken;
+      const proxyRes = await fetch("/api/radicale-proxy", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: proxyHeaders,
+        body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" })
+      });
+      if (proxyRes.status === 404) {
+        const res = await fetch(targetUrl, { method, headers, body });
+        return { ok: res.ok, status: res.status, text: await res.text() };
+      }
+      let data = {};
+      try { data = await proxyRes.json(); } catch (e) {}
+      if (!proxyRes.ok || !data || typeof data.status !== "number") {
+        const reason = data.detail || data.error || `HTTP ${proxyRes.status}`;
+        throw new Error(reason);
+      }
+      return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
     }
 
     async function pushOrderToRadicale(order) {
