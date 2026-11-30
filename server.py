@@ -278,8 +278,14 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                     if not key: self.send_json(409, {"error":"immich_not_configured"}); return
                     try:
                         if path == "/api/immich/test":
-                            status, _, _ = _immich_call(key, "/server/ping")
-                            self.send_json(200 if status < 400 else 502, {"connected":status < 400}); return
+                            ping_status, ping_body, _ = _immich_call(key, "/server/ping")
+                            if ping_status < 400:
+                                status, body, _ = _immich_call(key, "/albums")
+                            else:
+                                status, body = ping_status, ping_body
+                            connected = ping_status < 400 and status < 400
+                            detail = "" if connected else body[:300].decode("utf-8", errors="replace")
+                            self.send_json(200 if connected else 502, {"connected": connected, "status": status, "detail": detail}); return
                         if path == "/api/immich/albums":
                             status, body, _ = _immich_call(key, "/albums")
                             self.send_json(200 if status < 400 else 502, json.loads(body) if status < 400 else {"error":"immich_request_failed"}); return
@@ -325,21 +331,6 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                                     "size": 30,
                                     "withExif": False,
                                 })
-                                if status in (400, 422) and version is None:
-                                    search_payload = {
-                                        "filter": {
-                                            "type": {"eq": "IMAGE"},
-                                            "albumIds": {"any": [album]},
-                                            "trashedAt": {"eq": None},
-                                        },
-                                        "size": 30,
-                                        "withExif": False,
-                                        "withPeople": False,
-                                    }
-                                    if cursor:
-                                        search_payload["cursor"] = cursor
-                                    status, body, _ = _immich_call(key, "/search/metadata", search_payload)
-                                    use_cursor_search = status < 400
                             if status >= 400:
                                 detail = body[:400].decode("utf-8", errors="replace")
                                 self.send_json(502, {"error": "immich_request_failed", "upstreamStatus": status, "detail": detail})
