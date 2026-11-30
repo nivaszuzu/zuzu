@@ -276,20 +276,6 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                         self.send_json(502,{"error":"immich_unavailable"}); return
 
 
-                if path == "/api/immich/config":
-                    ok, _, reason = self._authorize_request(conn, require_write=True)
-                    if not ok: self.send_json(403 if reason in ("forbidden_role","invalid_csrf") else 401,{"error":reason}); return
-                    try:
-                        payload=json.loads(raw_body); url=str(payload.get("baseUrl") or "").rstrip("/"); key=str(payload.get("apiKey") or "").strip()
-                        if url != IMMICH_BASE_URL: self.send_json(400,{"error":"server_url_not_operator_approved"}); return
-                        if key:
-                            if len(key)>512 or any(ord(c)<33 or ord(c)>126 for c in key): self.send_json(400,{"error":"invalid_api_key"}); return
-                            conn.execute("INSERT INTO immich_settings(id,api_key,updated_at) VALUES('default',?,?) ON CONFLICT(id) DO UPDATE SET api_key=excluded.api_key,updated_at=excluded.updated_at",(key,int(time.time())))
-                            conn.commit()
-                        self.send_json(200,{"configured":bool(key) or bool(conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone())})
-                    except Exception: self.send_json(400,{"error":"invalid_immich_settings"})
-                    return
-
                 if path == "/api/data":
                     ok, _, reason = self._authorize_request(conn, require_write=False)
                     if not ok:
@@ -426,6 +412,20 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 if not ok:
                     code = 403 if reason in ("forbidden_role", "invalid_csrf") else 401
                     self.send_json(code, {"error": reason})
+                    return
+
+                if path == "/api/immich/config":
+                    ok, _, reason = self._authorize_request(conn, require_write=True)
+                    if not ok: self.send_json(403 if reason in ("forbidden_role","invalid_csrf") else 401,{"error":reason}); return
+                    try:
+                        payload=json.loads(raw_body); url=str(payload.get("baseUrl") or "").rstrip("/"); key=str(payload.get("apiKey") or "").strip()
+                        if url != IMMICH_BASE_URL: self.send_json(400,{"error":"server_url_not_operator_approved"}); return
+                        if key:
+                            if len(key)>512 or any(ord(c)<33 or ord(c)>126 for c in key): self.send_json(400,{"error":"invalid_api_key"}); return
+                            conn.execute("INSERT INTO immich_settings(id,api_key,updated_at) VALUES('default',?,?) ON CONFLICT(id) DO UPDATE SET api_key=excluded.api_key,updated_at=excluded.updated_at",(key,int(time.time())))
+                            conn.commit()
+                        self.send_json(200,{"configured":bool(key) or bool(conn.execute("SELECT api_key FROM immich_settings WHERE id='default'").fetchone())})
+                    except Exception: self.send_json(400,{"error":"invalid_immich_settings"})
                     return
 
                 if path == "/api/data":
