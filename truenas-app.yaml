@@ -7,6 +7,7 @@ services:
       - DATA_DIR=/data
       - DB_PATH=/data/zuzu_studio.db
       - PORT=8080
+      - IMMICH_BASE_URL=http://192.168.0.169:9875
       - ADMIN_USERNAME=admin
       - ADMIN_PASSWORD=CHANGE_ME_STRONG_PASSWORD
     ports:
