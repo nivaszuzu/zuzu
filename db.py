@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 SCHEMA_VERSION = 1
 
@@ -146,6 +147,13 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
         FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL
     );
     CREATE INDEX IF NOT EXISTS idx_bookings_date ON bookings(date);
+
+    CREATE TABLE IF NOT EXISTS booking_invoice_numbers (
+        booking_id TEXT PRIMARY KEY,
+        invoice_year INTEGER NOT NULL,
+        sequence INTEGER NOT NULL CHECK(sequence > 0),
+        UNIQUE(invoice_year, sequence)
+    );
 
     CREATE TABLE IF NOT EXISTS booking_events (
         id TEXT PRIMARY KEY,
@@ -328,11 +336,45 @@ def _load_json_object(value: str) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _format_invoice_number(year: int, sequence: int) -> str:
+    return f"{year % 100:02d}{sequence:02d}"
+
+
+def _reserve_booking_invoice(conn: sqlite3.Connection, booking_id: str, year: int, number: str = "") -> dict:
+    # The caller holds the SQLite write transaction. Keep reservations after booking deletion.
+    saved = conn.execute(
+        "SELECT invoice_year, sequence FROM booking_invoice_numbers WHERE booking_id = ?", (booking_id,)
+    ).fetchone()
+    if saved:
+        year, sequence = saved["invoice_year"], saved["sequence"]
+    else:
+        if number:
+            suffix = number[2:]
+            if len(suffix) < 2 or len(suffix) > 15 or not suffix.isascii() or not suffix.isdecimal():
+                raise ValueError("Invalid saved invoice number")
+            sequence = int(suffix)
+            if sequence < 1 or number != _format_invoice_number(year, sequence):
+                raise ValueError("Invalid saved invoice number")
+        else:
+            sequence = conn.execute(
+                "SELECT COALESCE(MAX(sequence), 0) + 1 FROM booking_invoice_numbers WHERE invoice_year = ?", (year,)
+            ).fetchone()[0]
+        try:
+            conn.execute(
+                "INSERT INTO booking_invoice_numbers (booking_id, invoice_year, sequence) VALUES (?, ?, ?)",
+                (booking_id, year, sequence),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(f"Invoice number {number} is already reserved") from exc
+    return {"invoiceNumber": _format_invoice_number(year, sequence), "invoiceYear": year}
+
+
 def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, backup_dir: str = "") -> dict:
     if not isinstance(payload, dict) or not isinstance(payload.get("orders"), list):
         raise ValueError("Invalid dataset structure: orders list required")
 
     ts = now_ts()
+    invoice_numbers = {}
     if backup_dir:
         os.makedirs(backup_dir, exist_ok=True)
         bak_path = os.path.join(backup_dir, f"pre_migration_backup_{ts}.json")
@@ -386,8 +428,23 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
         booking_known = {
             "id", "name", "phone", "photo", "notes", "personalDetails", "date", "events",
             "packageName", "basePackageName", "packageNotes", "packagePrice", "extraPackages",
-            "payments", "blocked", "syncedToRadicale", "gstEnabled", "gstin", "gstRate", "gstType"
+            "payments", "blocked", "syncedToRadicale", "gstEnabled", "gstin", "gstRate", "gstType",
+            "invoiceYear", "invoiceNumber",
         }
+
+        invoices = [
+            order for order in payload["orders"]
+            if isinstance(order, dict) and order.get("id")
+            and type(order.get("invoiceYear")) is int and 2000 <= order["invoiceYear"] <= 9999
+        ]
+        # Reserve imported numbers first and assign queued bookings in creation order.
+        invoices.sort(key=lambda order: (not bool(order.get("invoiceNumber")), str(order["id"]).zfill(20)))
+        for order in invoices:
+            booking_id = str(order["id"])
+            number = str(order.get("invoiceNumber") or "")
+            invoice = _reserve_booking_invoice(conn, booking_id, order["invoiceYear"], number)
+            if (number, order["invoiceYear"]) != (invoice["invoiceNumber"], invoice["invoiceYear"]):
+                invoice_numbers[booking_id] = invoice
 
         for order in payload.get("orders", []):
             if not isinstance(order, dict):
@@ -713,7 +770,7 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
 
     b_cnt = conn.execute("SELECT COUNT(*) AS c FROM bookings").fetchone()["c"]
     p_sum_paise = conn.execute("SELECT COALESCE(SUM(amount_paise), 0) AS s FROM payments").fetchone()["s"]
-    return {"bookings_in_db": b_cnt, "total_payments_paise": p_sum_paise}
+    return {"bookings_in_db": b_cnt, "total_payments_paise": p_sum_paise, "invoiceNumbers": invoice_numbers}
 
 
 def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
@@ -741,7 +798,11 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
             pass
 
     orders = []
-    for b in conn.execute("SELECT * FROM bookings ORDER BY created_at DESC").fetchall():
+    for b in conn.execute(
+        """SELECT bookings.*, invoices.invoice_year, invoices.sequence AS invoice_sequence
+           FROM bookings LEFT JOIN booking_invoice_numbers AS invoices ON invoices.booking_id = bookings.id
+           ORDER BY bookings.created_at DESC"""
+    ).fetchall():
         bid = b["id"]
         evs = []
         for e in conn.execute("SELECT * FROM booking_events WHERE booking_id = ? ORDER BY event_index ASC", (bid,)).fetchall():
@@ -820,6 +881,9 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
                 order_obj.update(json.loads(b["extra_json"]))
             except Exception:
                 pass
+        if b["invoice_year"] is not None:
+            order_obj["invoiceNumber"] = _format_invoice_number(b["invoice_year"], b["invoice_sequence"])
+            order_obj["invoiceYear"] = b["invoice_year"]
         orders.append(order_obj)
 
     staff = [
@@ -1060,6 +1124,8 @@ def create_booking_db(conn: sqlite3.Connection, payload: dict, actor_id: str | N
                 blocked, synced, ts, ts,
             ),
         )
+        studio_year = datetime.fromtimestamp(ts, timezone(timedelta(hours=5, minutes=30))).year
+        _reserve_booking_invoice(conn, bid, studio_year)
         for idx, ev in enumerate(events):
             if not isinstance(ev, dict):
                 continue
