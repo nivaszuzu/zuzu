@@ -20,13 +20,18 @@
 - Sign in to Zuzu with the server credentials configured for the container before syncing.
 - Built-in `/api/radicale-proxy` handles CalDAV `PUT`, `DELETE`, and `REPORT` directly from your TrueNAS container without extra CORS setup. It sends the required session CSRF token, connects directly without following redirects, and reports upstream HTTP errors.
 - For a LAN Radicale host, set `RADICALE_ALLOW_HOSTS` to the approved host/IP (for example, `192.168.0.169`). Use the actual calendar collection URL; if the server reports a redirect, update the URL to the final destination.
+- In **Schedule & Sync**, enter the Radicale task list URL if your calendar uses a different collection for tasks. Set the reminder lead time there. In **Quick Appointment & Reminder**, use **Sync Now** to publish your existing task reminders to that collection. In DAVx⁵, select the task app integration, refresh the CalDAV collection list, and enable the same task list. Notifications are displayed by your Android task app.
+
+## Radicale CardDAV Contacts
+
+In **Studio Settings → Radicale CardDAV**, enter the URL of your Radicale address book and its credentials. Use the address book collection URL from Radicale, rather than its web page or your CalDAV calendar URL. The CardDAV host must be in the same `RADICALE_ALLOW_HOSTS` list. Test and save the address book, then use **CardDAV** beside a phone field to pick a contact number. Zuzu reads the address book without changing its contacts.
 
 
 ## Immich Timeline
 
-**Choose from Immich** opens the newest photos on the Immich timeline, grouped by date. Pick one photo or a group, depending on the upload field. In TrueNAS, set `IMMICH_BASE_URL=http://192.168.0.169:9875` for the Zuzu container (or the operator-approved URL for your network) and recreate the app. Save a read-only API key in Studio Settings. The key stays in the server's SQLite database on the existing data volume.
+**Choose from Immich** shows photos and videos together in date order. Choose **Recently added** for new uploads, even when their capture dates are older. On Immich v2, Zuzu sorts up to 30 days of uploads, using a shorter window during large imports. Photo fields accept photos, and campaigns accept photos or processed Immich videos up to 8 MB. In TrueNAS, set `IMMICH_BASE_URL=http://192.168.0.169:9875` for the Zuzu container (or the operator-approved URL for your network) and recreate the app. Save a read-only API key in Studio Settings. The key stays in the server's SQLite database on the existing data volume.
 
-The server proxy uses metadata search to read the timeline and retrieves thumbnails only from the configured Immich server. Immich v3.2+ uses cursor paging, with page-number paging for older versions. Give the API key `asset.read` and `asset.view` permissions.
+The server reads Immich timeline buckets and falls back to the metadata API for Date taken if the bucket endpoint is unavailable. It retrieves thumbnails and campaign video copies only from the configured Immich server. Give the API key `asset.read` and `asset.view` permissions.
 
 
 ## Booking Addresses, Payments, and Photo Imports
@@ -42,3 +47,9 @@ Immich imports are available beside the booking/client photo, bridal reference p
 Start an enquiry with the name, phone, event date, quote and details. **Follow Up** opens the booking form with those details prefilled and adds a follow-up date and time. A scheduled follow-up appears as a phone icon on the calendar. **Confirm & Move to Booking** creates the booking in one step using the saved draft or the current form.
 
 Tap a calendar date to choose Booking, Appointment or Reminder / Task. The selected date is prefilled in the corresponding form.
+
+Close an appointment or mark a reminder done to move it to its **Archive**. Both lists support reopening. The calendar event remains in Radicale when you close an appointment in Zuzu.
+
+## Staff and Expenses
+
+Saved staff appear under **Add Employee**. Choose a saved freelancer when logging a day payment. The **Expense** tab opens the expense and profit view directly. Edit expense category names in **Studio Settings → Expense Categories**. Archiving a category hides it from new entries while keeping its previous expenses.

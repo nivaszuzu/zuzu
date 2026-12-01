@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
+import xml.etree.ElementTree as ET
 
 from db import (
     export_v2_compatible_state,
@@ -73,7 +75,7 @@ def _immich_call(api_key, path, payload=None):
     if not path.startswith("/") or ".." in path or path.startswith("//"): raise ValueError("bad path")
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(IMMICH_BASE_URL + "/api" + path, data=data, method="POST" if data else "GET",
-        headers={"Accept":"application/json, image/*", "x-api-key":api_key, **({"Content-Type":"application/json"} if data else {})})
+        headers={"Accept":"application/json, image/*, video/*", "x-api-key":api_key, **({"Content-Type":"application/json"} if data else {})})
     try:
         with _IMMICH_OPENER.open(req, timeout=15) as r: return r.status, r.read(8*1024*1024+1), r.headers.get("Content-Type","application/octet-stream")
     except urllib.error.HTTPError as e: return e.code, e.read(1024*1024), e.headers.get("Content-Type","application/json")
@@ -102,13 +104,91 @@ _IMMICH_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 _IMMICH_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"}
 
 
-def _immich_timeline(api_key, page, cursor, size):
+_IMMICH_BUCKET_DATE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T00:00:00(?:\.0+)?Z)?")
+_IMMICH_BUCKET_CURSOR = re.compile(r"b:([0-9]{4}-[0-9]{2}-[0-9]{2}):([0-9]{1,7})")
+_IMMICH_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-m4v"}
+_IMMICH_MEDIA_LIMIT = 8 * 1024 * 1024
+
+
+def _immich_asset_date(timestamp, offset=0):
+    if not isinstance(timestamp, str) or not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", timestamp):
+        return ""
+    if isinstance(offset, (int, float)) and -24 <= offset <= 24 and offset:
+        try:
+            recorded = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            return (recorded + timedelta(hours=offset)).date().isoformat()
+        except (ValueError, OverflowError):
+            pass
+    return timestamp[:10]
+
+
+def _immich_bucket_timeline(api_key, cursor, size, sort):
+    position = _IMMICH_BUCKET_CURSOR.fullmatch(cursor) if cursor else None
+    if cursor and not position:
+        return 400, None
+    params = {"visibility": "timeline", "withPartners": "true"}
+    if sort == "added":
+        params["orderBy"] = "createdAt"
+    status, body, _ = _immich_call(api_key, "/timeline/buckets?" + urllib.parse.urlencode(params))
+    if status != 200:
+        return status, None
+    buckets = json.loads(body)
+    if not isinstance(buckets, list):
+        return 422, None
+    months = {}
+    for bucket in buckets:
+        value = bucket.get("timeBucket") if isinstance(bucket, dict) else None
+        parsed = _IMMICH_BUCKET_DATE.fullmatch(value) if isinstance(value, str) else None
+        if parsed:
+            months.setdefault(parsed[1], value)
+    months = sorted(months.items(), reverse=True)
+    if position:
+        months = [(day, value) for day, value in months if day <= position[1]]
+
+    assets = []
+    for bucket_index, (day, value) in enumerate(months):
+        # Bound upstream work for a page if Immich has buckets with pending metadata.
+        if bucket_index >= 6:
+            return 200, {"assets": assets, "nextCursor": f"b:{day}:0", "hasMore": True}
+        query = urllib.parse.urlencode({**params, "timeBucket": value})
+        status, body, _ = _immich_call(api_key, "/timeline/bucket?" + query)
+        if status != 200:
+            return status, None
+        bucket = json.loads(body)
+        if not isinstance(bucket, dict):
+            return 422, None
+        ids = bucket.get("id")
+        image_flags = bucket.get("isImage")
+        date_key = "createdAt" if sort == "added" else "fileCreatedAt"
+        timestamps = bucket.get(date_key)
+        offsets = bucket.get("localOffsetHours")
+        if not all(isinstance(column, list) for column in (ids, image_flags, timestamps)):
+            return 422, None
+        if len(image_flags) != len(ids) or len(timestamps) != len(ids):
+            return 422, None
+        start = int(position[2]) if position and day == position[1] else 0
+        for index in range(start, len(ids)):
+            asset_id = ids[index]
+            if not isinstance(asset_id, str) or not _IMMICH_ID.fullmatch(asset_id):
+                continue
+            if len(assets) == size:
+                return 200, {"assets": assets, "nextCursor": f"b:{day}:{index}", "hasMore": True}
+            offset = offsets[index] if sort == "taken" and isinstance(offsets, list) and index < len(offsets) else 0
+            assets.append({
+                "id": asset_id,
+                "date": _immich_asset_date(timestamps[index], offset),
+                "type": "IMAGE" if image_flags[index] else "VIDEO",
+            })
+    return 200, {"assets": assets, "nextCursor": None, "hasMore": False}
+
+
+def _immich_metadata_timeline(api_key, page, cursor, size):
     version = _immich_server_version(api_key)
     use_cursor = version is None or version >= (3, 2, 0)
     if use_cursor:
         payload = {
             "filter": {
-                "type": {"eq": "IMAGE"},
+                "type": {"in": ["IMAGE", "VIDEO"]},
                 "visibility": {"eq": "timeline"},
                 "trashedAt": {"eq": None},
             },
@@ -122,7 +202,6 @@ def _immich_timeline(api_key, page, cursor, size):
             use_cursor = False
     if not use_cursor:
         status, body, _ = _immich_call(api_key, "/search/metadata", {
-            "type": "IMAGE",
             "visibility": "timeline",
             "withDeleted": False,
             "order": "desc",
@@ -143,24 +222,261 @@ def _immich_timeline(api_key, page, cursor, size):
         asset_id = item.get("id")
         if not isinstance(asset_id, str) or not _IMMICH_ID.fullmatch(asset_id):
             continue
-        if item.get("type") not in (None, "IMAGE"):
+        kind = item.get("type")
+        if kind not in ("IMAGE", "VIDEO"):
             continue
-        recorded = item.get("localDateTime") or item.get("fileCreatedAt")
-        date = recorded[:10] if isinstance(recorded, str) else ""
-        assets.append({"id": asset_id, "date": date if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date) else ""})
+        assets.append({
+            "id": asset_id,
+            "date": _immich_asset_date(item.get("localDateTime") or item.get("fileCreatedAt")),
+            "type": kind,
+        })
 
     next_cursor = bucket.get("nextCursor") if use_cursor else None
     if not isinstance(next_cursor, str) or len(next_cursor) > 4096:
         next_cursor = None
-    return 200, {
-        "assets": assets,
-        "nextCursor": next_cursor,
-        "hasMore": bool(next_cursor) if use_cursor else bool(bucket.get("nextPage")),
-    }
+    if not use_cursor and bucket.get("nextPage"):
+        next_cursor = f"p:{page + 1}"
+    return 200, {"assets": assets, "nextCursor": next_cursor, "hasMore": bool(next_cursor)}
+
+
+def _immich_recent_uploads(api_key, page, cursor, size):
+    # Immich v2 search can filter by upload time but only sorts by capture time.
+    now_ms = int(time.time() * 1000)
+    if cursor:
+        token = re.fullmatch(r"r:([0-9]{13})", cursor)
+        if not token:
+            return 400, None
+        now_ms = int(token[1])
+    end = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+    now = datetime.now(timezone.utc)
+    if not now - timedelta(days=7) <= end <= now + timedelta(minutes=5):
+        return 400, None
+
+    # Narrow the date range when there was a large import so we still sort a
+    # complete set by upload time. The regular timeline covers the full library.
+    lookback_hours = (30 * 24, 7 * 24, 48, 12, 2)
+    for hours in lookback_hours:
+        assets = {}
+        scanned_all = False
+        for search_page in range(1, 4):
+            status, body, _ = _immich_call(api_key, "/search/metadata", {
+                "visibility": "timeline",
+                "withDeleted": False,
+                "createdAfter": (end - timedelta(hours=hours)).isoformat(),
+                "createdBefore": end.isoformat(),
+                "page": search_page,
+                "size": 200,
+            })
+            if status != 200:
+                return status, None
+            result = json.loads(body)
+            bucket = result.get("assets") if isinstance(result, dict) else None
+            if not isinstance(bucket, dict) or not isinstance(bucket.get("items"), list):
+                return 422, None
+            for item in bucket["items"]:
+                if not isinstance(item, dict):
+                    continue
+                asset_id = item.get("id")
+                kind = item.get("type")
+                added = item.get("createdAt")
+                if (not isinstance(asset_id, str) or not _IMMICH_ID.fullmatch(asset_id)
+                        or kind not in ("IMAGE", "VIDEO") or not _immich_asset_date(added)):
+                    continue
+                assets[asset_id] = (added, {"id": asset_id, "type": kind, "date": added[:10]})
+            if not bucket.get("nextPage"):
+                scanned_all = True
+                break
+        if scanned_all:
+            ordered = [record for _, record in sorted(
+                assets.values(), key=lambda entry: (entry[0], entry[1]["id"]), reverse=True
+            )]
+            start = (page - 1) * size
+            has_more = start + size < len(ordered)
+            return 200, {
+                "assets": ordered[start:start + size],
+                "nextCursor": f"r:{now_ms}" if has_more else None,
+                "hasMore": has_more,
+                "recentHours": hours,
+            }
+    return 413, None
+
+
+def _immich_timeline(api_key, page, cursor, size, sort="taken"):
+    if sort == "added":
+        if cursor.startswith("r:"):
+            return _immich_recent_uploads(api_key, page, cursor, size)
+        version = _immich_server_version(api_key) if not cursor else None
+        if not cursor and version and version[0] < 3:
+            return _immich_recent_uploads(api_key, page, cursor, size)
+        status, items = _immich_bucket_timeline(api_key, cursor, size, sort)
+        if not cursor and status in (400, 403, 404, 405, 422):
+            return _immich_recent_uploads(api_key, page, cursor, size)
+        return status, items
+    if not cursor or cursor.startswith("b:"):
+        status, items = _immich_bucket_timeline(api_key, cursor, size, "taken")
+        if status == 200 or cursor or status not in (400, 403, 404, 405, 422):
+            return status, items
+    if cursor.startswith("p:"):
+        cursor = ""
+    return _immich_metadata_timeline(api_key, page, cursor, size)
 
 
 ALLOWED_CALDAV_METHODS = {"GET", "PUT", "DELETE", "REPORT", "PROPFIND"}
 _RADICALE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+_CARDDAV_NS = {"dav": "DAV:", "card": "urn:ietf:params:xml:ns:carddav"}
+_CARDDAV_PROPFIND = b"""<?xml version="1.0" encoding="utf-8" ?>
+<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype /></D:prop></D:propfind>"""
+_CARDDAV_REPORT = b"""<?xml version="1.0" encoding="utf-8" ?>
+<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">
+  <D:prop><C:address-data>
+    <C:prop name="VERSION" /><C:prop name="FN" /><C:prop name="N" /><C:prop name="TEL" />
+  </C:address-data></D:prop>
+  <C:filter><C:prop-filter name="TEL" /></C:filter>
+</C:addressbook-query>"""
+_CARDDAV_MAX_RESPONSE = 8 * 1024 * 1024
+
+
+class _CardDavError(Exception):
+    def __init__(self, code: str, status: int = 502):
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+def _carddav_target(value: str) -> str:
+    if not value or len(value) > 2048 or re.search(r"[\x00-\x20\x7f\\]", value):
+        raise _CardDavError("invalid_addressbook_url", 400)
+    try:
+        target = urllib.parse.urlsplit(value)
+        port = target.port
+    except ValueError:
+        raise _CardDavError("invalid_addressbook_url", 400) from None
+    if target.scheme not in ("http", "https") or not target.hostname or (port is not None and port < 1):
+        raise _CardDavError("invalid_addressbook_url", 400)
+    if target.username is not None or target.password is not None or target.query or target.fragment:
+        raise _CardDavError("invalid_addressbook_url", 400)
+    if target.hostname.lower() not in ALLOW_HOSTS:
+        raise _CardDavError("addressbook_host_blocked", 400)
+    path = urllib.parse.unquote(target.path)
+    parts = path.strip("/").split("/")
+    if not path.strip("/") or {".", "..", ".web", ".well-known"}.intersection(parts) or re.search(r"[\x00-\x1f\x7f\\]", path):
+        raise _CardDavError("invalid_addressbook_url", 400)
+    path = urllib.parse.quote(target.path.rstrip("/") + "/", safe="/:@-._~!$&'()*+,;=%")
+    return urllib.parse.urlunsplit(target._replace(path=path))
+
+
+def _carddav_origin(url: str) -> tuple[str, str | None, int]:
+    target = urllib.parse.urlsplit(url)
+    return target.scheme, target.hostname, target.port or (443 if target.scheme == "https" else 80)
+
+
+def _prepare_carddav_config(payload, previous) -> tuple[str, str, str]:
+    if not isinstance(payload, dict) or any(not isinstance(payload.get(key, ""), str) for key in ("url", "username", "password")):
+        raise _CardDavError("invalid_settings", 400)
+    url = _carddav_target(payload.get("url", "").strip())
+    username = payload.get("username", "").strip()
+    password = payload.get("password", "")
+    if len(username) > 256 or ":" in username or len(password) > 2048 or (password and not username):
+        raise _CardDavError("invalid_settings", 400)
+    if not password and previous is not None and username == previous["username"] and _carddav_origin(url) == _carddav_origin(previous["url"]):
+        password = previous["password"]
+    return url, username, password
+
+
+def _carddav_request(url: str, username: str, password: str, method: str) -> ET.Element:
+    url = _carddav_target(url)
+    xml, depth = {"PROPFIND": (_CARDDAV_PROPFIND, "0"), "REPORT": (_CARDDAV_REPORT, "1")}[method]
+    headers = {"Depth": depth, "Content-Type": "application/xml; charset=utf-8", "Accept": "application/xml"}
+    if username:
+        headers["Authorization"] = "Basic " + base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+    request = urllib.request.Request(url, data=xml, method=method, headers=headers)
+    try:
+        with _RADICALE_OPENER.open(request, timeout=12) as response:
+            status = response.status
+            xml_bytes = response.read(_CARDDAV_MAX_RESPONSE + 1)
+    except urllib.error.HTTPError as error:
+        status = error.code
+        xml_bytes = b""
+        error.close()
+    except OSError:
+        raise _CardDavError("addressbook_unreachable") from None
+
+    if status in (401, 403):
+        raise _CardDavError("addressbook_access_denied")
+    if status == 404:
+        raise _CardDavError("addressbook_not_found")
+    if 300 <= status < 400:
+        raise _CardDavError("addressbook_redirect")
+    if status != 207:
+        raise _CardDavError("not_an_addressbook")
+    if len(xml_bytes) > _CARDDAV_MAX_RESPONSE:
+        raise _CardDavError("addressbook_response_too_large")
+    try:
+        xml_text = xml_bytes.decode("utf-8-sig")
+        if "<!DOCTYPE" in xml_text or "<!ENTITY" in xml_text:
+            raise ValueError("Unexpected XML declarations")
+        result = ET.fromstring(xml_text)
+    except (UnicodeError, ValueError, ET.ParseError):
+        raise _CardDavError("invalid_addressbook_response") from None
+    if result.tag != "{DAV:}multistatus":
+        raise _CardDavError("invalid_addressbook_response")
+    return result
+
+
+def _carddav_props(root):
+    for propstat in root.findall("dav:response/dav:propstat", _CARDDAV_NS):
+        status = propstat.findtext("dav:status", default="", namespaces=_CARDDAV_NS).split()
+        prop = propstat.find("dav:prop", _CARDDAV_NS)
+        if len(status) > 1 and status[1].startswith("2") and prop is not None:
+            yield prop
+
+
+def _vcard_text(value: str) -> str:
+    unescaped = re.sub(r"\\([,;nN\\])", lambda match: " " if match[1].lower() == "n" else match[1], value)
+    return " ".join(unescaped.split())
+
+
+def _carddav_card_contacts(card: str) -> list[dict]:
+    name = ""
+    fallback = ""
+    numbers = []
+    for line in re.sub(r"\r?\n[ \t]", "", card).splitlines():
+        head, separator, value = line.partition(":")
+        if not separator:
+            continue
+        key = head.split(";", 1)[0].rsplit(".", 1)[-1].upper()
+        if key == "FN":
+            name = _vcard_text(value)[:180]
+        elif key == "N":
+            parts = re.split(r"(?<!\\);", value)
+            fallback = " ".join(_vcard_text(parts[index]) for index in (3, 1, 2, 0, 4) if index < len(parts) and parts[index])[:180]
+        elif key == "TEL":
+            if value.lower().startswith("tel:"):
+                value = urllib.parse.unquote(value[4:].split(";", 1)[0])
+            phone = _vcard_text(value)[:70]
+            if not re.fullmatch(r"\+?[0-9(). \-]+", phone) or not any(char.isdigit() for char in phone):
+                continue
+            label = ""
+            if re.search(r"(?:[;,=])(?:CELL|MOBILE)(?:[;,]|$)", head, re.I):
+                label = "Mobile"
+            elif re.search(r"(?:[;,=])HOME(?:[;,]|$)", head, re.I):
+                label = "Home"
+            elif re.search(r"(?:[;,=])WORK(?:[;,]|$)", head, re.I):
+                label = "Work"
+            numbers.append((phone, label))
+    return [{"name": name or fallback, "phone": phone, "label": label} for phone, label in numbers]
+
+
+def _carddav_contacts(url: str, username: str, password: str) -> list[dict]:
+    result = _carddav_request(url, username, password, "REPORT")
+    contacts = {}
+    for prop in _carddav_props(result):
+        for address in prop.findall("card:address-data", _CARDDAV_NS):
+            for contact in _carddav_card_contacts(address.text or ""):
+                identity = contact["name"].casefold(), normalize_phone(contact["phone"])
+                contacts.setdefault(identity, contact)
+    return sorted(contacts.values(), key=lambda contact: (contact["name"].casefold(), contact["phone"]))
 
 _db_lock = threading.Lock()
 _rate_lock = threading.Lock()
@@ -299,8 +615,90 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 return False, user, "invalid_csrf"
         return True, user, ""
 
+    def _send_carddav_json(self, status, payload):
+        self.send_json(status, payload, [("Cache-Control", "private, no-store")])
+
+    def _handle_carddav_read(self, path):
+        if path not in ("/api/carddav/config", "/api/carddav/contacts"):
+            self._send_carddav_json(404, {"error": "not_found"})
+            return
+        with _db_lock:
+            conn = get_conn(DB_PATH)
+            try:
+                ok, user, reason = self._authorize_request(conn)
+                if not ok or user is None:
+                    self._send_carddav_json(401, {"error": reason or "unauthorized"})
+                    return
+                if user["role"] == "viewer" or (path.endswith("/config") and user["role"] != "administrator"):
+                    self._send_carddav_json(403, {"error": "forbidden_role"})
+                    return
+                row = conn.execute("SELECT url, username, password FROM carddav_settings WHERE id='default'").fetchone()
+            finally:
+                conn.close()
+        if path.endswith("/config"):
+            self._send_carddav_json(200, {
+                "url": row["url"] if row else "",
+                "username": row["username"] if row else "",
+                "hasPassword": bool(row and row["password"]),
+            })
+            return
+        if row is None:
+            self._send_carddav_json(409, {"error": "carddav_not_configured"})
+            return
+        try:
+            contacts = _carddav_contacts(row["url"], row["username"], row["password"])
+        except _CardDavError as error:
+            self._send_carddav_json(error.status, {"error": error.code})
+            return
+        self._send_carddav_json(200, {"contacts": contacts})
+
+    def _handle_carddav_write(self, path, raw_body):
+        try:
+            with _db_lock:
+                conn = get_conn(DB_PATH)
+                try:
+                    ok, user, reason = self._authorize_request(conn, require_write=True)
+                    if not ok or user is None:
+                        code = 403 if reason in ("forbidden_role", "invalid_csrf") else 401
+                        self._send_carddav_json(code, {"error": reason or "unauthorized"})
+                        return
+                    if user["role"] != "administrator":
+                        self._send_carddav_json(403, {"error": "forbidden_role"})
+                        return
+                    try:
+                        payload = json.loads(raw_body)
+                    except ValueError:
+                        raise _CardDavError("invalid_settings", 400) from None
+                    if path.endswith("/config") and isinstance(payload, dict) and payload.get("disconnect") is True:
+                        conn.execute("DELETE FROM carddav_settings WHERE id='default'")
+                        conn.commit()
+                        self._send_carddav_json(200, {"configured": False})
+                        return
+                    row = conn.execute("SELECT url, username, password FROM carddav_settings WHERE id='default'").fetchone()
+                    url, username, password = _prepare_carddav_config(payload, row)
+                    if path.endswith("/config"):
+                        conn.execute(
+                            """INSERT INTO carddav_settings (id,url,username,password,updated_at)
+                               VALUES ('default',?,?,?,?)
+                               ON CONFLICT(id) DO UPDATE SET url=excluded.url, username=excluded.username,
+                                   password=excluded.password, updated_at=excluded.updated_at""",
+                            (url, username, password, now_ts()),
+                        )
+                        conn.commit()
+                        self._send_carddav_json(200, {"configured": True, "hasPassword": bool(password)})
+                        return
+                finally:
+                    conn.close()
+            result = _carddav_request(url, username, password, "PROPFIND")
+            if not any(prop.find("dav:resourcetype/card:addressbook", _CARDDAV_NS) is not None for prop in _carddav_props(result)):
+                raise _CardDavError("not_an_addressbook")
+            contacts = _carddav_contacts(url, username, password)
+            self._send_carddav_json(200, {"connected": True, "phoneCount": len(contacts)})
+        except _CardDavError as error:
+            self._send_carddav_json(error.status, {"error": error.code})
+
     def _handle_immich_read(self, path, query):
-        if path not in {"/api/immich/config", "/api/immich/test", "/api/immich/assets", "/api/immich/thumbnail"}:
+        if path not in {"/api/immich/config", "/api/immich/test", "/api/immich/assets", "/api/immich/thumbnail", "/api/immich/video"}:
             self.send_json(404, {"error": "not_found"})
             return
         with _db_lock:
@@ -339,10 +737,17 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 except ValueError:
                     page = 0
                 cursor = params.get("cursor", [""])[0]
-                if not 1 <= page <= 100000 or len(cursor) > 4096:
+                sort = params.get("sort", ["taken"])[0]
+                if not 1 <= page <= 100000 or len(cursor) > 4096 or sort not in ("taken", "added"):
                     self.send_json(400, {"error": "invalid_page"})
                     return
-                status, timeline = _immich_timeline(key, page, cursor, 30)
+                status, timeline = _immich_timeline(key, page, cursor, 30, sort)
+                if sort == "added" and status == 413:
+                    self.send_json(413, {"error": "immich_recently_added_busy"})
+                    return
+                if sort == "added" and status in (400, 404, 405, 422):
+                    self.send_json(422, {"error": "immich_recently_added_unavailable"})
+                    return
                 if status != 200:
                     self.send_json(502, {"error": "immich_request_failed", "upstreamStatus": status})
                     return
@@ -353,10 +758,17 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
             if not _IMMICH_ID.fullmatch(asset):
                 self.send_json(400, {"error": "invalid_asset_id"})
                 return
-            status, body, ctype = _immich_call(key, "/assets/" + asset + "/thumbnail?size=thumbnail")
+            is_video = path == "/api/immich/video"
+            media_path = "/video/playback" if is_video else "/thumbnail?size=thumbnail"
+            status, body, ctype = _immich_call(key, "/assets/" + asset + media_path)
             mime_type = ctype.split(";", 1)[0].strip().lower()
-            if status != 200 or len(body) > 8 * 1024 * 1024 or mime_type not in _IMMICH_IMAGE_TYPES:
-                self.send_json(502, {"error": "thumbnail_unavailable", "upstreamStatus": status})
+            limit = _IMMICH_MEDIA_LIMIT
+            if is_video and len(body) > limit:
+                self.send_json(413, {"error": "immich_video_too_large"})
+                return
+            valid_types = _IMMICH_VIDEO_TYPES if is_video else _IMMICH_IMAGE_TYPES
+            if status != 200 or len(body) > limit or mime_type not in valid_types:
+                self.send_json(502, {"error": "video_unavailable" if is_video else "thumbnail_unavailable", "upstreamStatus": status})
                 return
             self.send_response(200)
             self.send_header("Content-Type", mime_type)
@@ -387,6 +799,9 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
 
         if path.startswith("/api/immich/"):
             self._handle_immich_read(path, urllib.parse.urlsplit(self.path).query)
+            return
+        if path.startswith("/api/carddav/"):
+            self._handle_carddav_read(path)
             return
 
         with _db_lock:
@@ -458,6 +873,10 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
             return
 
         raw_body = self.rfile.read(length).decode("utf-8", errors="replace")
+
+        if path in ("/api/carddav/config", "/api/carddav/test"):
+            self._handle_carddav_write(path, raw_body)
+            return
 
         with _db_lock:
             conn = get_conn(DB_PATH)
