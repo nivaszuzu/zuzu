@@ -208,7 +208,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-lg font-bold text-stone-900">Quick Appointment &amp; Reminder (Syncs to Radicale)</h3>
-            <p class="text-xs text-stone-500">Add a non-bridal appointment (trial, eyebrow, consultation) or reminder — automatically syncs to Radicale Calendar &amp; Tasks on save.</p>
+            <p class="text-xs text-stone-500">Save appointments to your calendar and reminders to your Radicale task list.</p>
           </div>
           <button id="sync-radicale-tasks-btn" type="button" class="text-xs font-semibold px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">🔄 Sync Now</button>
         </div>
@@ -228,13 +228,26 @@
           </div>
           <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl text-sm">+ Save &amp; Sync to Radicale</button>
         </form>
+        <p id="radicale-task-sync-status" class="text-sm text-stone-600" role="status" aria-live="polite"></p>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
           <div class="space-y-1.5">
-            <p class="text-xs font-bold uppercase text-indigo-700">Saved Appointments</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-bold uppercase text-indigo-700">Saved Appointments</p>
+              <div class="flex gap-1 rounded-lg bg-stone-100 p-0.5" role="group" aria-label="Appointment view">
+                <button type="button" data-appointment-view="active" aria-pressed="true" class="min-h-8 rounded-md px-2 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-indigo-800">Active</button>
+                <button type="button" data-appointment-view="archive" aria-pressed="false" class="min-h-8 rounded-md px-2 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-indigo-800">Archive</button>
+              </div>
+            </div>
             <div id="quick-appts-list" class="space-y-2"></div>
           </div>
           <div class="space-y-1.5">
-            <p class="text-xs font-bold uppercase text-amber-700">Saved Reminders &amp; Tasks</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-bold uppercase text-amber-700">Saved Reminders &amp; Tasks</p>
+              <div class="flex gap-1 rounded-lg bg-stone-100 p-0.5" role="group" aria-label="Reminder view">
+                <button type="button" data-reminder-view="active" aria-pressed="true" class="min-h-8 rounded-md px-2 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-amber-800">Active</button>
+                <button type="button" data-reminder-view="archive" aria-pressed="false" class="min-h-8 rounded-md px-2 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-amber-800">Archive</button>
+              </div>
+            </div>
             <div id="radicale-reminders-list" class="space-y-2"></div>
           </div>
         </div>
@@ -252,10 +265,13 @@
           Name
           <input id="enq-name" type="text" autocomplete="name" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" required />
         </label>
-        <label class="text-xs font-semibold text-stone-700">
-          Phone Number
-          <input id="enq-phone" type="tel" autocomplete="tel" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
-        </label>
+        <div class="text-xs font-semibold text-stone-700">
+          <label for="enq-phone">Phone Number</label>
+          <div class="mt-1 flex gap-2">
+            <input id="enq-phone" type="tel" autocomplete="tel" class="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+            <button type="button" data-contact-phone="enq-phone" data-contact-name="enq-name" class="shrink-0 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-semibold text-indigo-700">CardDAV</button>
+          </div>
+        </div>
         <label class="text-xs font-semibold text-stone-700">
           Event Date
           <input id="enq-event-date" type="date" class="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
@@ -321,9 +337,7 @@
               <label for="order-phone" class="block text-sm font-medium text-stone-700 mb-1">Phone Number</label>
               <div class="flex gap-2">
                 <input id="order-phone" type="tel" placeholder="e.g. +91 98765 43210" class="flex-1 min-w-0 rounded-xl border border-stone-200 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-rose-400" />
-                <button id="pick-contact-btn" type="button" class="shrink-0 px-3.5 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-sm hover:bg-rose-100">📇 Contacts</button>
-                <button id="order-radicale-contacts-btn" type="button" title="Upload / Sync Contacts from Radicale" class="shrink-0 px-3 py-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-sm hover:bg-indigo-100">☁️ Radicale</button>
-                <input id="vcf-contact-input" type="file" accept=".vcf,text/vcard" class="hidden" />
+                <button id="pick-contact-btn" type="button" data-contact-phone="order-phone" data-contact-name="order-name" class="shrink-0 px-3 py-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-sm hover:bg-indigo-100">📇 Contacts</button>
               </div>
             </div>
           </div>
@@ -475,7 +489,10 @@
                   </div>
                   <div>
                     <label for="edit-cust-phone" class="block text-xs font-semibold text-stone-600 mb-1">Phone Number</label>
-                    <input id="edit-cust-phone" type="tel" class="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5" />
+                    <div class="flex gap-2">
+                      <input id="edit-cust-phone" type="tel" class="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2.5" />
+                      <button type="button" data-contact-phone="edit-cust-phone" data-contact-name="edit-cust-name" class="shrink-0 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-semibold text-indigo-700">CardDAV</button>
+                    </div>
                   </div>
                 </div>
                 <div class="space-y-2">
@@ -729,76 +746,6 @@
 
     <!-- TAB 5: STATEMENTS & PAYMENTS CHECK -->
     <section id="view-statements" class="hidden space-y-5">
-      <!-- Live Business Brief & 20+ Growth Insights -->
-      <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-stone-100 pb-3">
-          <div>
-            <h2 class="text-lg font-bold text-stone-900">Business Brief &amp; 20 Growth Insights</h2>
-            <p class="text-sm text-stone-500">Live summary from your bookings, slow months, and tips to grow orders.</p>
-          </div>
-          <span id="insights-health-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-700 w-fit">Live Stats</span>
-        </div>
-        <div id="business-insights-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
-        <ol id="business-insights-list" class="space-y-2 text-sm text-stone-700 list-decimal pl-5"></ol>
-      </div>
-
-      <!-- Studio Expenses (Cosmetics, Travel, Food, Rent, Electricity, Staff, Freelance) & Actual Profit Per Bridal Booking -->
-      <div id="expense-profit-card" class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-stone-100 pb-3">
-          <div>
-            <h2 class="text-lg font-bold text-stone-900">Studio Expenses &amp; Actual Profit Per Bridal Booking</h2>
-            <p class="text-sm text-stone-500">Tracks cosmetics purchases, travel, food, rent, electricity, staff &amp; freelance expenses and calculates net profit per booking.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="st-exp-month-filter" class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold">
-              <option value="ALL">All Months</option>
-            </select>
-            <span id="profit-summary-pill" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 w-fit">Net Profit</span>
-          </div>
-        </div>
-
-        <form id="studio-expense-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-rose-50/40 p-3.5 rounded-2xl border border-rose-100">
-          <select id="st-exp-cat" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold">
-            <option value="Cosmetics Purchases">Cosmetics Purchases</option>
-            <option value="Travel">Travel</option>
-            <option value="Food">Food</option>
-            <option value="Rent">Rent</option>
-            <option value="Electricity">Electricity</option>
-            <option value="Staff">Staff</option>
-            <option value="Freelance">Freelance</option>
-          </select>
-          <select id="st-exp-booking" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm">
-            <option value="SHARED">Shared Studio Overhead</option>
-          </select>
-          <input id="st-exp-date" type="date" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2.5 text-sm" required />
-          <input id="st-exp-amt" type="number" min="0" step="1" placeholder="Amount (₹)" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm" required />
-          <button type="submit" class="sm:col-span-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-xl px-3 py-2.5 text-sm">+ Add</button>
-          <input id="st-exp-note" type="text" placeholder="Details / vendor note (optional)" class="sm:col-span-12 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
-        </form>
-
-        <div id="st-exp-cat-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
-
-        <div class="space-y-2">
-          <h3 class="text-sm font-bold uppercase tracking-wide text-stone-700">Actual Profit Per Bridal Booking</h3>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr class="border-b border-stone-200 text-xs uppercase text-stone-500">
-                  <th class="py-2 pr-3">Booking</th>
-                  <th class="py-2 px-3 text-right">Revenue</th>
-                  <th class="py-2 px-3 text-right">Direct Cost</th>
-                  <th class="py-2 px-3 text-right">Shared Overhead</th>
-                  <th class="py-2 pl-3 text-right">Actual Profit</th>
-                </tr>
-              </thead>
-              <tbody id="st-booking-profit-tbody" class="divide-y divide-stone-100"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div id="st-exp-entries" class="space-y-2"></div>
-      </div>
-
       <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -835,6 +782,72 @@
         </table>
         <p id="statement-empty" class="hidden text-center text-base text-stone-400 py-6">No matching bookings found.</p>
       </div>
+
+      <!-- Live Business Brief & 20+ Growth Insights -->
+      <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-stone-100 pb-3">
+          <div>
+            <h2 class="text-lg font-bold text-stone-900">Business Brief &amp; 20 Growth Insights</h2>
+            <p class="text-sm text-stone-500">Live summary from your bookings, slow months, and tips to grow orders.</p>
+          </div>
+          <span id="insights-health-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-700 w-fit">Live Stats</span>
+        </div>
+        <div id="business-insights-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        <ol id="business-insights-list" class="space-y-2 text-sm text-stone-700 list-decimal pl-5"></ol>
+      </div>
+
+    </section>
+
+    <section id="view-expense" class="hidden space-y-5">
+      <!-- Studio Expenses (Cosmetics, Travel, Food, Rent, Electricity, Staff, Freelance) & Actual Profit Per Bridal Booking -->
+      <div id="expense-profit-card" class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-stone-100 pb-3">
+          <div>
+            <h2 class="text-lg font-bold text-stone-900">Studio Expenses &amp; Actual Profit Per Bridal Booking</h2>
+            <p class="text-sm text-stone-500">Log expenses by category and see what each booking earned after costs.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="open-expense-settings-btn" type="button" class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-stone-50">Edit categories</button>
+            <select id="st-exp-month-filter" aria-label="Expense month" class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold">
+              <option value="ALL">All Months</option>
+            </select>
+            <span id="profit-summary-pill" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 w-fit">Net Profit</span>
+          </div>
+        </div>
+
+        <form id="studio-expense-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-rose-50/40 p-3.5 rounded-2xl border border-rose-100">
+          <select id="st-exp-cat" aria-label="Expense category" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold" required></select>
+          <select id="st-exp-booking" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm">
+            <option value="SHARED">Shared Studio Overhead</option>
+          </select>
+          <input id="st-exp-date" type="date" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2.5 text-sm" required />
+          <input id="st-exp-amt" type="number" min="0" step="1" placeholder="Amount (₹)" class="sm:col-span-2 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm" required />
+          <button type="submit" class="sm:col-span-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-xl px-3 py-2.5 text-sm">+ Add</button>
+          <input id="st-exp-note" type="text" placeholder="Details / vendor note (optional)" class="sm:col-span-12 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+        </form>
+
+        <div id="st-exp-cat-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-bold uppercase tracking-wide text-stone-700">Actual Profit Per Bridal Booking</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-stone-200 text-xs uppercase text-stone-500">
+                  <th class="py-2 pr-3">Booking</th>
+                  <th class="py-2 px-3 text-right">Revenue</th>
+                  <th class="py-2 px-3 text-right">Direct Cost</th>
+                  <th class="py-2 px-3 text-right">Shared Overhead</th>
+                  <th class="py-2 pl-3 text-right">Actual Profit</th>
+                </tr>
+              </thead>
+              <tbody id="st-booking-profit-tbody" class="divide-y divide-stone-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="st-exp-entries" class="space-y-2"></div>
+      </div>
     </section>
 
     <!-- TAB 6: 2-WAY RADICALE CALDAV SYNC -->
@@ -868,6 +881,36 @@
           <p id="radicale-status" class="text-sm text-stone-500 bg-stone-50 rounded-xl p-3 border border-stone-100 break-words">
             Not synced yet. Save your Radicale URL when deployed on TrueNAS.
           </p>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-5 shadow-sm space-y-3">
+          <h2 class="text-lg font-bold text-stone-900">Radicale Tasks &amp; Reminders</h2>
+          <form id="radicale-task-form" class="space-y-3">
+            <div>
+              <label for="cal-task-url" class="block text-sm font-medium text-stone-600 mb-1">Radicale Tasks URL</label>
+              <input id="cal-task-url" type="url" placeholder="https://cal.yourdomain.com/user/tasks/" class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5" />
+              <p class="mt-1 text-xs text-stone-500">Use a Radicale collection that supports tasks. Leave blank to use your calendar if it supports tasks. This uses the Radicale login above.</p>
+            </div>
+            <div>
+              <label for="cal-task-alarm" class="block text-sm font-medium text-stone-600 mb-1">Notify me</label>
+              <select id="cal-task-alarm" class="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5">
+                <option value="-1">No notification</option>
+                <option value="0">At the due time</option>
+                <option value="5">5 minutes before</option>
+                <option value="15">15 minutes before</option>
+                <option value="30">30 minutes before</option>
+                <option value="60">1 hour before</option>
+                <option value="120">2 hours before</option>
+                <option value="1440">1 day before</option>
+                <option value="2880">2 days before</option>
+              </select>
+              <p class="mt-1 text-xs text-stone-500">Reminders without a time use 9:00 AM for notifications.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="submit" class="bg-stone-900 hover:bg-stone-800 text-white font-semibold text-sm py-3 rounded-xl">Save Task Settings</button>
+              <button id="cal-test-tasks-btn" type="button" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold text-sm py-3 rounded-xl">Test Task List</button>
+            </div>
+          </form>
+          <p id="radicale-task-settings-status" class="text-sm text-stone-600" role="status" aria-live="polite"></p>
         </div>
       </div>
 
@@ -919,6 +962,7 @@
           <input id="staff-rate" type="number" min="0" step="1" placeholder="Daily Rate (₹)" class="rounded-xl border border-stone-200 px-3.5 py-2.5" required />
           <button type="submit" class="bg-stone-800 hover:bg-stone-900 text-white font-semibold rounded-xl px-4 py-2.5">+ Add Staff</button>
         </form>
+        <div id="employee-roster" class="flex flex-wrap gap-2" aria-label="Saved employees"></div>
       </div>
 
       <div class="bg-white rounded-2xl border border-rose-100 p-4 sm:p-6 shadow-sm space-y-4">
@@ -940,7 +984,9 @@
           <p class="text-sm text-stone-500">Track freelance artist/worker name, work date, event/details, and day-wise payment.</p>
         </div>
         <form id="add-freelance-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <input id="free-worker-name" type="text" placeholder="Freelancer Name" class="sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2.5" required />
+          <select id="free-worker-name" aria-label="Freelancer name" class="sm:col-span-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5" required>
+            <option value="">Choose a freelancer</option>
+          </select>
           <input id="free-work-date" type="date" class="sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2.5" required />
           <input id="free-work-desc" type="text" placeholder="Event / Role (e.g. Reception Hair)" class="sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2.5" />
           <input id="free-work-amt" type="number" min="0" step="1" placeholder="Pay (₹)" class="sm:col-span-2 rounded-xl border border-stone-200 px-3 py-2.5" required />
@@ -1134,22 +1180,22 @@
     </section>
 
   <!-- Contact Picker Modal -->
-  <div id="contact-picker-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+  <dialog id="contact-picker-modal" aria-labelledby="contact-picker-title" class="mx-auto my-auto w-11/12 max-w-md max-h-[90vh] rounded-2xl bg-white p-5 shadow-xl backdrop:bg-stone-900/50">
+    <div class="space-y-3">
       <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-stone-900">Pick Contact Number</h3>
-        <button id="close-contact-modal" type="button" class="text-stone-400 hover:text-stone-700 text-xl font-bold px-2">&times;</button>
+        <h3 id="contact-picker-title" class="text-lg font-bold text-stone-900">Choose a Contact</h3>
+        <button id="close-contact-modal" type="button" aria-label="Close contact picker" class="text-stone-400 hover:text-stone-700 text-xl font-bold px-2">&times;</button>
       </div>
-      <input id="contact-search-input" type="search" placeholder="Search saved clients..." class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400" />
+      <input id="contact-search-input" type="search" aria-label="Search contacts" placeholder="Search name or phone number" class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+      <p id="contact-carddav-status" class="text-xs text-stone-600" role="status"></p>
       <div id="contact-saved-list" class="max-h-56 overflow-y-auto space-y-2"></div>
-      <div class="pt-3 border-t border-stone-100 space-y-2">
-        <button id="import-vcf-trigger" type="button" class="w-full py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-sm hover:bg-rose-100">
-          📇 Import Phone Contact (.vcf file)
-        </button>
-        <p class="text-xs text-stone-400 text-center">Browser Contacts API isn't available in this preview; on iPhone you can also paste a number or share a .vcf contact card.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-stone-100 pt-3">
+        <button id="import-vcf-trigger" type="button" class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-semibold">Import .vcf</button>
+        <input id="vcf-contact-input" type="file" accept=".vcf,text/vcard" multiple class="hidden" />
+        <button id="pick-device-contact-btn" type="button" class="hidden rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-semibold">Use device contacts</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
 
   <!-- INVOICE MODAL -->
@@ -1290,7 +1336,10 @@
         </div>
         <div>
           <label for="st-phone" class="block text-sm font-medium text-stone-600 mb-1">Phone</label>
-          <input id="st-phone" type="text" class="w-full rounded-xl border border-stone-200 px-3 py-2.5" />
+          <div class="flex gap-2">
+            <input id="st-phone" type="tel" class="min-w-0 flex-1 rounded-xl border border-stone-200 px-3 py-2.5" />
+            <button type="button" data-contact-phone="st-phone" class="shrink-0 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700">CardDAV</button>
+          </div>
         </div>
         <div>
           <label for="st-hours" class="block text-sm font-medium text-stone-600 mb-1">Hours</label>
@@ -1334,6 +1383,15 @@
           <button id="settings-add-package-option" type="button" class="text-sm font-semibold px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100">+ Add Package Name</button>
         </div>
 
+        <section id="expense-category-settings" class="p-3 rounded-xl bg-rose-50/50 border border-rose-200 space-y-3">
+          <div>
+            <h3 class="text-xs font-bold uppercase text-rose-900">Expense Categories</h3>
+            <p class="text-xs text-stone-500 mt-1">Rename a category or archive it to hide it from new expenses. Past expenses stay in your totals.</p>
+          </div>
+          <div id="settings-expense-categories" class="space-y-2"></div>
+          <button id="settings-add-expense-category" type="button" class="text-sm font-semibold px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100">+ Add Category</button>
+        </section>
+
         <div class="pt-3 border-t border-stone-100 space-y-2.5">
           <p class="text-sm font-bold text-stone-800">Backup &amp; Restore Data</p>
           <div class="grid grid-cols-2 gap-2">
@@ -1346,6 +1404,29 @@
             </label>
           </div>
         </div>
+
+        <fieldset class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+          <legend class="px-1 text-sm font-bold text-indigo-900">Radicale CardDAV Contacts</legend>
+          <p class="text-xs text-stone-600">Copy the Address Book collection URL from Radicale and use your CardDAV sign-in.</p>
+          <label for="st-carddav-url" class="block text-xs font-semibold text-stone-700">Address Book URL</label>
+          <input id="st-carddav-url" type="url" autocapitalize="off" spellcheck="false" placeholder="http://radicale:5232/user/address-book/" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="text-xs font-semibold text-stone-700">
+              Username
+              <input id="st-carddav-user" type="text" autocapitalize="none" autocomplete="off" class="mt-1 w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm" />
+            </label>
+            <label class="text-xs font-semibold text-stone-700">
+              Password
+              <input id="st-carddav-pass" type="password" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="st-carddav-test-btn" type="button" class="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700">Test connection</button>
+            <button id="st-carddav-save-btn" type="button" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Save CardDAV</button>
+            <button id="st-carddav-disconnect-btn" type="button" class="hidden rounded-lg px-3 py-2 text-xs font-semibold text-red-700">Disconnect</button>
+          </div>
+          <p id="st-carddav-status" role="status" class="text-xs text-stone-600"></p>
+        </fieldset>
 
         <div class="pt-3 border-t border-stone-100 space-y-2.5">
           <p class="text-sm font-bold text-stone-800">Radicale Sync &amp; Customer Page</p>
@@ -1373,6 +1454,13 @@
         <div><h2 id="immich-shared-title" class="text-lg font-bold text-stone-900">Immich Timeline</h2><p id="immich-shared-mode" class="text-xs text-stone-500"></p></div>
         <button id="immich-shared-close-btn" type="button" class="rounded-xl border px-3 py-2 text-sm font-semibold">Close</button>
       </div>
+      <label class="flex shrink-0 items-center gap-2 text-sm font-semibold text-stone-600">
+        Sort by
+        <select id="immich-timeline-sort" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm">
+          <option value="taken">Date taken</option>
+          <option value="added">Recently added</option>
+        </select>
+      </label>
       <p id="immich-shared-status" class="text-sm text-stone-600 empty:hidden" role="status"></p>
       <button id="immich-shared-retry-btn" type="button" class="hidden self-start rounded-lg border bg-white px-3 py-2 text-xs font-semibold">Try again</button>
       <div id="immich-shared-assets-grid" class="min-h-0 overflow-y-auto space-y-4"></div>
@@ -1494,6 +1582,7 @@
       ],
       attendance: {},
       radicale: { url: "", username: "", password: "" },
+      radicaleTaskSettings: { url: "", alarmMinutes: 60 },
       radicaleEvents: [],
       radicaleTasks: [],
       appointments: [],
@@ -1508,6 +1597,8 @@
         { id: "inv-6", group: "Tools & Hygiene", name: "Makeup Sponges, Puffs & Sanitizer", qty: 6, minQty: 2, expiryDate: addDaysISO(25) }
       ],
       vanityPacks: {},
+      expenses: [],
+      expenseCategories: [],
       freelancePayments: [
         { id: "fr-1", worker: "Anitha", date: addDaysISO(2), desc: "Bridal Assistant & Hair", amount: 2500, paid: true }
       ],
@@ -1537,20 +1628,42 @@
       ]
     };
 
-    let state = structuredClone(defaultState);
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("zuzu_beauty_studio_v1");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.orders)) {
-          state = { ...structuredClone(defaultState), ...parsed };
-          state.packageOptions = normalizePackageOptions(state.packageOptions);
-          if (!Array.isArray(state.customFields) || state.customFields.length === 0) {
-            state.customFields = structuredClone(defaultCustomFields);
-          }
+    function readLocalDataset() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("zuzu_beauty_studio_v1");
+        const saved = raw ? JSON.parse(raw) : null;
+        return saved && Array.isArray(saved.orders) ? saved : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function retainLocalSettings(serverData, saved) {
+      const merged = { ...serverData };
+      if (!saved) return merged;
+      // Older SQLite exports have no copy of these fields. A saved empty server value takes precedence.
+      for (const key of ["expenses", "expenseCategories", "freelancers", "radicaleEvents", "radicaleTasks", "radicaleContacts"]) {
+        if (!Object.hasOwn(serverData, key) && Array.isArray(saved[key])) merged[key] = saved[key];
+      }
+      for (const key of ["radicale", "radicaleTaskSettings"]) {
+        if (!Object.hasOwn(serverData, key) && saved[key] && typeof saved[key] === "object" && !Array.isArray(saved[key])) {
+          merged[key] = saved[key];
         }
       }
-    } catch (e) {}
+      return merged;
+    }
+
+    let state = structuredClone(defaultState);
+    {
+      const saved = readLocalDataset();
+      if (saved) {
+        state = { ...state, ...saved };
+        state.packageOptions = normalizePackageOptions(state.packageOptions);
+        if (!Array.isArray(state.customFields) || state.customFields.length === 0) {
+          state.customFields = structuredClone(defaultCustomFields);
+        }
+      }
+    }
 
     let currentTab = "calendar";
     let calYear = new Date().getFullYear();
@@ -1676,15 +1789,15 @@
         const res = await fetch("/api/data");
         if (res.ok) {
           const serverData = await res.json();
-          const hasLocalSnapshot = (() => { try { return !!localStorage.getItem(STORAGE_KEY); } catch (e) { return false; } })();
-          if (serverData && Array.isArray(serverData.orders) && serverData.orders.length === 0 && hasLocalSnapshot && Array.isArray(state.orders) && state.orders.length) {
+          const saved = readLocalDataset();
+          if (serverData && Array.isArray(serverData.orders) && serverData.orders.length === 0 && saved?.orders.length && Array.isArray(state.orders) && state.orders.length) {
             setSyncBadge("● Local bookings retained · they sync on the next save", "offline");
             renderAll();
             return;
           }
           if (serverData && Array.isArray(serverData.orders)) {
             const previousPackages = EXTRA_PACKAGE_OPTIONS;
-            state = { ...structuredClone(defaultState), ...serverData };
+            state = { ...structuredClone(defaultState), ...retainLocalSettings(serverData, saved) };
             state.packageOptions = normalizePackageOptions(serverData.packageOptions || previousPackages);
             EXTRA_PACKAGE_OPTIONS = normalizePackageOptions(state.packageOptions);
             refreshBookingPackageOptions(previousPackages);
@@ -2108,7 +2221,7 @@
       (state.reminders || []).forEach((rm) => {
         if (!rm.date) return;
         if (scheduledReminderIds.has(rm.id)) return;
-        if (rm.status === "COMPLETED" && String(rm.uid || "").startsWith("zuzu-enq-")) return;
+        if (isArchivedReminder(rm)) return;
         if (!dayMap[rm.date]) dayMap[rm.date] = [];
         dayMap[rm.date].push({ type: "reminder", label: rm.summary, time: rm.time || "", done: rm.status === "COMPLETED" });
       });
@@ -2698,6 +2811,15 @@
       document.getElementById("cal-url").value = state.radicale.url || "";
       document.getElementById("cal-user").value = state.radicale.username || "";
       document.getElementById("cal-pass").value = state.radicale.password || "";
+      const taskUrl = state.radicaleTaskSettings?.url || "";
+      const taskAlarm = String(normalizeTaskAlarmMinutes(state.radicaleTaskSettings?.alarmMinutes));
+      for (const [id, value] of [["cal-task-url", taskUrl], ["cal-task-alarm", taskAlarm]]) {
+        const input = document.getElementById(id);
+        if (input.dataset.savedValue !== value) {
+          input.value = value;
+          input.dataset.savedValue = value;
+        }
+      }
 
       const list = document.getElementById("schedule-list");
       const empty = document.getElementById("schedule-empty");
@@ -2752,96 +2874,192 @@
       });
     }
 
-    // --- Phone Contact Picker (Native Contacts API + .vcf fallback) ---
-    function parseVcfContact(text) {
-      const fnMatch = text.match(/^FN[^:]*:(.*)$/im);
-      const telMatch = text.match(/^TEL[^:]*:(.*)$/im);
-      return {
-        name: fnMatch ? fnMatch[1].trim() : "",
-        phone: telMatch ? telMatch[1].trim() : "",
+    // Client contact selection keeps the address book in memory only while the picker is open.
+    const contactPicker = document.getElementById("contact-picker-modal");
+    const contactSearch = document.getElementById("contact-search-input");
+    const contactList = document.getElementById("contact-saved-list");
+    const contactCardDavStatus = document.getElementById("contact-carddav-status");
+    let currentContactPicker = null;
+
+    function cardDavErrorMessage(code) {
+      const messages = {
+        addressbook_host_blocked: "This host is not listed in RADICALE_ALLOW_HOSTS on the Zuzu server.",
+        invalid_addressbook_url: "Enter the full Radicale Address Book URL, without a username, password, or web interface path.",
+        invalid_settings: "Check the CardDAV username and password.",
+        addressbook_access_denied: "Radicale refused access. Check the CardDAV sign-in and address book permissions.",
+        addressbook_not_found: "Radicale could not find this address book. Copy its collection URL from Radicale.",
+        addressbook_redirect: "Use the final Radicale Address Book URL shown in the web interface.",
+        not_an_addressbook: "This URL does not point to a CardDAV address book.",
+        addressbook_unreachable: "Zuzu could not reach Radicale. Check the server URL and port.",
+        invalid_addressbook_response: "Radicale returned an unreadable address book response.",
+        addressbook_response_too_large: "The address book response is too large. Try a smaller contact collection.",
+        carddav_not_configured: "Set up CardDAV in Studio Settings to pick numbers from your Radicale address book.",
+        unauthorized: "Sign in to Zuzu to use CardDAV.",
+        invalid_csrf: "Sign in to Zuzu again and retry.",
+        forbidden_role: "Your Zuzu account does not have access to CardDAV."
       };
+      return messages[code] || "Zuzu could not load CardDAV contacts right now.";
     }
 
-    document.getElementById("pick-contact-btn").addEventListener("click", async () => {
-      if ("contacts" in navigator && "ContactsManager" in window) {
-        try {
-          const picked = await navigator.contacts.select(["name", "tel"], { multiple: false });
-          if (picked && picked.length > 0) {
-            const c = picked[0];
-            if (c.tel && c.tel[0]) document.getElementById("order-phone").value = c.tel[0];
-            const nameInput = document.getElementById("order-name");
-            if (!nameInput.value.trim() && c.name && c.name[0]) nameInput.value = c.name[0];
-            showToast("Contact added!");
-            return;
-          }
-        } catch (err) {
-          if (err && err.name === "AbortError") return;
-        }
+    function applyPickedContact(picker, contact) {
+      if (currentContactPicker !== picker || !contact.phone) return;
+      const phone = document.getElementById(picker.phoneId);
+      const name = picker.nameId && document.getElementById(picker.nameId);
+      if (!phone) return;
+      phone.value = contact.phone;
+      phone.dispatchEvent(new Event("input", { bubbles: true }));
+      if (name && !name.value.trim() && contact.name) {
+        name.value = contact.name;
+        name.dispatchEvent(new Event("input", { bubbles: true }));
       }
-      openContactPickerModal();
-    });
-
-    function openContactPickerModal() {
-      const modal = document.getElementById("contact-picker-modal");
-      const searchEl = document.getElementById("contact-search-input");
-      searchEl.value = "";
-      renderSavedContactsList("");
-      modal.classList.remove("hidden");
+      contactPicker.close();
+      phone.focus();
+      showToast("Contact selected.");
     }
 
-    function renderSavedContactsList(q) {
-      const list = document.getElementById("contact-saved-list");
-      const term = (q || "").trim().toLowerCase();
+    function renderContactChoices(picker) {
+      if (!picker || currentContactPicker !== picker) return;
+      const term = contactSearch.value.trim().toLowerCase();
+      const digits = term.replace(/\D/g, "");
+      const results = document.createDocumentFragment();
       const seen = new Set();
-      const items = [];
-      state.orders.forEach((o) => {
-        if (o.phone && !seen.has(o.phone)) {
-          seen.add(o.phone);
-          items.push({ name: o.name, phone: o.phone });
-        }
-      });
-      const filtered = items.filter((c) => !term || c.name.toLowerCase().includes(term) || c.phone.toLowerCase().includes(term));
-      if (filtered.length === 0) {
-        list.innerHTML = '<p class="text-sm text-stone-400 text-center py-4">No matching saved client numbers.</p>';
-        return;
+      const candidates = [
+        ...picker.addressBook,
+        ...picker.imported,
+        ...(state.radicaleContacts || []),
+        ...(state.orders || [])
+      ].filter((contact) => typeof contact.phone === "string" && contact.phone.trim());
+      let totalMatches = 0;
+      for (const contact of candidates) {
+        const name = String(contact.name || "").trim();
+        const phone = contact.phone.trim();
+        const phoneDigits = phone.replace(/\D/g, "");
+        const key = name.toLowerCase() + "|" + phoneDigits;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (term && !name.toLowerCase().includes(term) && !phone.toLowerCase().includes(term)
+          && !(digits && phoneDigits.includes(digits))) continue;
+        totalMatches++;
+        if (totalMatches > 150) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "w-full rounded-xl border border-stone-200 px-3 py-2 text-left hover:bg-indigo-50";
+        const shownName = document.createElement("span");
+        shownName.className = "block font-semibold text-stone-800";
+        shownName.textContent = name || "Phone number";
+        const number = document.createElement("span");
+        number.className = "block text-sm text-indigo-700";
+        number.textContent = phone + (contact.label ? " · " + contact.label : "");
+        button.append(shownName, number);
+        button.addEventListener("click", () => applyPickedContact(picker, { name, phone }));
+        results.append(button);
       }
-      list.innerHTML = filtered.map((c) => `
-        <button type="button" data-pick-phone="${escapeHtml(c.phone)}" data-pick-name="${escapeHtml(c.name)}" class="w-full text-left p-3 rounded-xl border border-stone-200 hover:bg-rose-50 flex items-center justify-between gap-2">
-          <span class="font-semibold text-stone-800 truncate">${escapeHtml(c.name)}</span>
-          <span class="text-sm font-medium text-rose-700 shrink-0">${escapeHtml(c.phone)}</span>
-        </button>
-      `).join("");
-      list.querySelectorAll("[data-pick-phone]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.getElementById("order-phone").value = btn.dataset.pickPhone;
-          const nameInput = document.getElementById("order-name");
-          if (!nameInput.value.trim()) nameInput.value = btn.dataset.pickName;
-          document.getElementById("contact-picker-modal").classList.add("hidden");
-          showToast("Contact selected!");
+      if (!totalMatches || totalMatches > 150) {
+        const note = document.createElement("p");
+        note.className = "py-2 text-center text-xs text-stone-600";
+        note.textContent = totalMatches ? "Search to narrow down the remaining contacts." : "No matching numbers.";
+        results.append(note);
+      }
+      contactList.replaceChildren(results);
+    }
+
+    async function openContactPickerModal(trigger) {
+      const picker = {
+        phoneId: trigger.dataset.contactPhone,
+        nameId: trigger.dataset.contactName,
+        addressBook: [],
+        imported: []
+      };
+      currentContactPicker = picker;
+      contactSearch.value = "";
+      document.getElementById("pick-device-contact-btn").classList.toggle("hidden", typeof navigator.contacts?.select !== "function");
+      contactCardDavStatus.textContent = "Loading Radicale contacts…";
+      renderContactChoices(picker);
+      contactPicker.showModal();
+      try {
+        const response = await fetch("/api/carddav/contacts", { credentials: "same-origin", cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (currentContactPicker !== picker) return;
+        if (!response.ok) {
+          contactCardDavStatus.textContent = cardDavErrorMessage(result.error);
+          return;
+        }
+        picker.addressBook = Array.isArray(result.contacts) ? result.contacts : [];
+        contactCardDavStatus.textContent = picker.addressBook.length
+          ? picker.addressBook.length + " phone numbers from Radicale"
+          : "Your Radicale address book has no phone numbers.";
+        renderContactChoices(picker);
+      } catch {
+        if (currentContactPicker === picker) contactCardDavStatus.textContent = cardDavErrorMessage();
+      }
+    }
+
+    function readUploadedVcards(rawText) {
+      const cards = rawText.replace(/\r?\n[ \t]/g, "").match(/BEGIN:VCARD[\s\S]*?END:VCARD/gi) || [];
+      const unescape = (text) => text.replace(/\\([,;nN\\])/g, (_all, char) => char.toLowerCase() === "n" ? " " : char).trim();
+      return cards.flatMap((card) => {
+        const name = unescape(card.match(/^(?:[\w-]+\.)?FN(?:;[^\r\n:]*)?:(.+)$/im)?.[1] || "");
+        return [...card.matchAll(/^(?:[\w-]+\.)?TEL(?:;[^\r\n:]*)?:(.+)$/gim)].flatMap((m) => {
+          const raw = m[1].trim();
+          const phone = raw.replace(/^tel:/i, "").split(";", 1)[0];
+          return /\d/.test(phone) ? [{ name, phone }] : [];
         });
       });
     }
 
-    document.getElementById("contact-search-input").addEventListener("input", (e) => renderSavedContactsList(e.target.value));
-    document.getElementById("close-contact-modal").addEventListener("click", () => document.getElementById("contact-picker-modal").classList.add("hidden"));
-    document.getElementById("import-vcf-trigger").addEventListener("click", () => {
-      document.getElementById("contact-picker-modal").classList.add("hidden");
-      document.getElementById("vcf-contact-input").click();
+    document.querySelectorAll("[data-contact-phone]").forEach((trigger) => {
+      trigger.addEventListener("click", () => void openContactPickerModal(trigger));
     });
-
-    document.getElementById("vcf-contact-input").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const parsed = parseVcfContact(String(reader.result || ""));
-        if (parsed.phone) document.getElementById("order-phone").value = parsed.phone;
-        const nameInput = document.getElementById("order-name");
-        if (!nameInput.value.trim() && parsed.name) nameInput.value = parsed.name;
-        showToast(parsed.phone ? "Contact imported!" : "No phone found in contact file");
-      };
-      reader.readAsText(file);
-      e.target.value = "";
+    contactSearch.addEventListener("input", () => renderContactChoices(currentContactPicker));
+    document.getElementById("close-contact-modal").addEventListener("click", () => contactPicker.close());
+    contactPicker.addEventListener("close", () => {
+      if (contactPicker.open) return;
+      currentContactPicker = null;
+      contactList.replaceChildren();
+      contactSearch.value = "";
+      contactCardDavStatus.textContent = "";
+    });
+    document.getElementById("pick-device-contact-btn").addEventListener("click", async () => {
+      const picker = currentContactPicker;
+      if (!picker) return;
+      try {
+        const [contact] = await navigator.contacts.select(["name", "tel"], { multiple: false });
+        if (!contact || currentContactPicker !== picker) return;
+        const numbers = (contact.tel || []).map((phone) => ({ name: contact.name?.[0] || "", phone }));
+        if (numbers.length === 1) {
+          applyPickedContact(picker, numbers[0]);
+        } else if (numbers.length) {
+          picker.imported.unshift(...numbers);
+          contactSearch.value = contact.name?.[0] || numbers[0].phone;
+          renderContactChoices(picker);
+        }
+      } catch (error) {
+        if (error.name !== "AbortError") showToast("Device contacts are unavailable.");
+      }
+    });
+    const contactFileInput = document.getElementById("vcf-contact-input");
+    document.getElementById("import-vcf-trigger").addEventListener("click", () => contactFileInput.click());
+    contactFileInput.addEventListener("change", async () => {
+      const picker = currentContactPicker;
+      if (!picker) return;
+      const files = Array.from(contactFileInput.files);
+      contactFileInput.value = "";
+      const uploaded = [];
+      for (const file of files) {
+        if (file.size > 8 * 1024 * 1024) continue;
+        try { uploaded.push(...readUploadedVcards(await file.text())); } catch { /* Try any remaining files. */ }
+      }
+      if (currentContactPicker !== picker) return;
+      if (uploaded.length === 1) {
+        applyPickedContact(picker, uploaded[0]);
+      } else if (uploaded.length) {
+        picker.imported.unshift(...uploaded);
+        contactSearch.value = "";
+        renderContactChoices(picker);
+        showToast("Choose a number from the imported contacts.");
+      } else {
+        showToast("No phone numbers found in the selected .vcf files.");
+      }
     });
 
     function toLocalISODate(d) {
@@ -2863,6 +3081,12 @@
     function renderStaff() {
       const attList = document.getElementById("staff-attendance-list");
       const payList = document.getElementById("staff-payroll-list");
+      const roster = document.getElementById("employee-roster");
+      if (roster) {
+        roster.innerHTML = state.staff.length
+          ? state.staff.map((employee) => `<span class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-900"><strong>${escapeHtml(employee.name)}</strong>${employee.role ? " · " + escapeHtml(employee.role) : ""}</span>`).join("")
+          : '<p class="text-xs text-stone-500">No employees added yet.</p>';
+      }
       if (!attList || !payList) return;
 
       const dateKey = staffDateInput.value || toLocalISODate(new Date());
@@ -3171,31 +3395,193 @@
       }
     });
 
-    // --- Feature 6 & 9: Non-Bridal Appointments & Radicale Reminders/VTODO Tasks ---
-    function buildTodoICS(task) {
-      const dateCompact = (task.date || addDaysISO(0)).replace(/-/g, "");
-      const stamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-      return [
+    // Appointments keep their calendar events when archived. Reminders sync as VTODOs.
+    const TASK_ALARM_OFFSETS = new Set([-1, 0, 5, 15, 30, 60, 120, 1440, 2880]);
+    let appointmentView = "active";
+    let reminderView = "active";
+    let manualRadicaleSync = false;
+
+    function normalizeTaskAlarmMinutes(value) {
+      if (value === null || value === undefined || value === "") return 60;
+      const minutes = Number(value);
+      return TASK_ALARM_OFFSETS.has(minutes) ? minutes : 60;
+    }
+
+    function isArchivedReminder(task) {
+      return task.status === "COMPLETED" || task.status === "CANCELLED";
+    }
+
+    function setReminderCompletion(task, completed) {
+      task.status = completed ? "COMPLETED" : "NEEDS-ACTION";
+      task.completedAt = completed ? new Date().toISOString() : "";
+    }
+
+    function formatICalendarUTC(date) {
+      return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    }
+
+    function escapeICalendarText(value) {
+      return String(value ?? "").replace(/\\/g, "\\\\").replace(/\r\n|\n|\r/g, "\\n")
+        .replace(/;/g, "\\;").replace(/,/g, "\\,");
+    }
+
+    function foldICalendarLine(line) {
+      const encoder = new TextEncoder();
+      const parts = [];
+      let text = "";
+      let length = 0;
+      for (const character of line) {
+        const width = encoder.encode(character).length;
+        if (length + width > 75) {
+          parts.push(text);
+          text = " ";
+          length = 1;
+        }
+        text += character;
+        length += width;
+      }
+      parts.push(text);
+      return parts.join("\r\n");
+    }
+
+    function buildTodoICS(task, minutes = normalizeTaskAlarmMinutes(state.radicaleTaskSettings?.alarmMinutes)) {
+      const title = escapeICalendarText(task.summary || "Zuzu reminder");
+      const completed = isArchivedReminder(task);
+      const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(task.date || "") ? task.date.replace(/-/g, "") : "";
+      const dueTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(task.time || "") ? task.time : "09:00";
+      const completedAt = new Date(task.completedAt || "");
+      const lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Zuzu Beauty Studio//EN", "BEGIN:VTODO",
-        `UID:${task.uid}`, `DTSTAMP:${stamp}`,
-        `DUE;VALUE=DATE:${dateCompact}`,
-        `SUMMARY:${task.summary}`,
-        task.status === "COMPLETED" ? "STATUS:COMPLETED" : "STATUS:NEEDS-ACTION",
-        "END:VTODO", "END:VCALENDAR"
-      ].join("\r\n");
+        `UID:${escapeICalendarText(task.uid)}`, `DTSTAMP:${formatICalendarUTC(new Date())}`,
+        `STATUS:${task.status === "CANCELLED" ? "CANCELLED" : completed ? "COMPLETED" : "NEEDS-ACTION"}`,
+        `PERCENT-COMPLETE:${completed ? 100 : 0}`, `SUMMARY:${title}`
+      ];
+      if (dueDate) lines.push(`DUE:${dueDate}T${dueTime.replace(":", "")}00`);
+      if (completed && Number.isFinite(completedAt.getTime())) {
+        lines.push(`COMPLETED:${formatICalendarUTC(completedAt)}`);
+      }
+      const alarmMinutes = normalizeTaskAlarmMinutes(minutes);
+      if (dueDate && !completed && alarmMinutes >= 0) {
+        let duration = "PT0S";
+        if (alarmMinutes >= 1440) duration = `-P${alarmMinutes / 1440}D`;
+        else if (alarmMinutes >= 60) duration = `-PT${alarmMinutes / 60}H`;
+        else if (alarmMinutes > 0) duration = `-PT${alarmMinutes}M`;
+        lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER;RELATED=END:${duration}`, `DESCRIPTION:${title}`, "END:VALARM");
+      }
+      return [...lines, "END:VTODO", "END:VCALENDAR"].map(foldICalendarLine).join("\r\n") + "\r\n";
     }
 
-    async function pushTaskToRadicale(task) {
-      const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-      if (!baseUrl) return;
+    function resolveRadicaleTaskCollection(taskUrl = state.radicaleTaskSettings?.url) {
+      const raw = normalizeRadicaleUrl(taskUrl || state.radicale?.url);
+      if (!raw) return "";
+      const url = new URL(raw);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+        throw new Error("Enter a CalDAV collection URL without a login, query, or fragment.");
+      }
+      return url.toString().replace(/\/+$/, "");
+    }
+
+    function describeTaskHttpError(status) {
+      const explanations = {
+        401: "Check the Radicale username and password.",
+        403: "Check write access and that the collection supports tasks (VTODO).",
+        404: "Use the exact Radicale task collection URL.",
+        405: "Use the CalDAV task collection URL, not the web interface.",
+        409: "Radicale reported a resource conflict in the task list.",
+        502: "Zuzu could not connect to Radicale."
+      };
+      return `HTTP ${status}. ${explanations[status] || "Check the Radicale Tasks URL and permissions."}`;
+    }
+
+    async function checkRadicaleTaskCollection(collection) {
+      if (!collection) throw new Error("Add a Radicale Tasks URL in Settings → Radicale Sync.");
+      const request = `<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop><D:resourcetype/><C:supported-calendar-component-set/></D:prop>
+</D:propfind>`;
+      const result = await caldavRequest("PROPFIND", collection + "/", request, {
+        "Depth": "0", "Content-Type": "application/xml; charset=utf-8"
+      }, true);
+      if (!result.ok) throw new Error(describeTaskHttpError(result.status));
+      const xml = new DOMParser().parseFromString(result.text, "application/xml");
+      const caldav = "urn:ietf:params:xml:ns:caldav";
+      if (xml.getElementsByTagName("parsererror").length || !xml.getElementsByTagNameNS(caldav, "calendar").length) {
+        throw new Error("This URL does not point to a CalDAV collection.");
+      }
+      const types = xml.getElementsByTagNameNS(caldav, "supported-calendar-component-set");
+      if (types.length && !Array.from(types[0].getElementsByTagNameNS(caldav, "comp")).some(
+        (component) => component.getAttribute("name")?.toUpperCase() === "VTODO"
+      )) {
+        throw new Error("This collection does not accept tasks (VTODO). Enter the URL of a Radicale task collection.");
+      }
+    }
+
+    function showRadicaleTaskStatus(message) {
+      document.getElementById("radicale-task-sync-status").textContent = message;
+      document.getElementById("radicale-task-settings-status").textContent = message;
+    }
+
+    const queuedTaskWrites = new Map();
+
+    function pushTaskToRadicale(task, collection = null, report = true) {
+      let target;
+      let body;
       try {
-        const url = `${baseUrl}/${task.uid}.ics`;
-        await caldavRequest("PUT", url, buildTodoICS(task), { "Content-Type": "text/calendar; charset=utf-8" });
-      } catch (e) {}
+        collection ??= resolveRadicaleTaskCollection();
+        if (!collection) throw new Error("Add a Radicale Tasks URL in Settings → Radicale Sync.");
+        if (!task.uid) throw new Error("This saved reminder has no task ID.");
+        target = `${collection}/${encodeURIComponent(task.uid)}.ics`;
+        body = buildTodoICS(task);
+      } catch (error) {
+        const message = error.message;
+        if (report) showRadicaleTaskStatus("Reminder saved locally. " + message);
+        return Promise.resolve({ ok: false, message });
+      }
+      const previous = queuedTaskWrites.get(target) || Promise.resolve();
+      const pending = previous.then(async () => {
+        try {
+          const result = await caldavRequest("PUT", target, body, {
+            "Content-Type": "text/calendar; charset=utf-8"
+          }, true);
+          if (!result.ok) throw new Error(describeTaskHttpError(result.status));
+          return { ok: true, message: "Reminder sent to Radicale." };
+        } catch (error) {
+          return { ok: false, message: error.message };
+        }
+      });
+      queuedTaskWrites.set(target, pending);
+      return pending.then((result) => {
+        if (queuedTaskWrites.get(target) === pending) {
+          queuedTaskWrites.delete(target);
+          if (report) showRadicaleTaskStatus(result.ok ? result.message : "Reminder saved locally. " + result.message);
+        }
+        return result;
+      });
     }
 
-    document.getElementById("merged-appt-rem-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    async function pushAppointmentToRadicale(appointment) {
+      const baseUrl = normalizeRadicaleUrl(state.radicale?.url);
+      if (!baseUrl) return { ok: false, message: "Add the Radicale Calendar URL to sync the appointment." };
+      const item = {
+        id: appointment.id,
+        name: appointment.title + " (Appointment)",
+        packageName: appointment.notes || "Quick Appointment",
+        packagePrice: 0
+      };
+      try {
+        const calendarItem = buildEventICS(item, { ...appointment, location: appointment.notes }, 0);
+        const result = await caldavRequest("PUT", `${baseUrl}/zuzu-${encodeURIComponent(appointment.id)}.ics`, calendarItem, {
+          "Content-Type": "text/calendar; charset=utf-8"
+        });
+        if (!result.ok) throw new Error(`Calendar HTTP ${result.status}.`);
+        return { ok: true, message: "Appointment sent to Radicale." };
+      } catch (error) {
+        return { ok: false, message: error.message };
+      }
+    }
+
+    document.getElementById("merged-appt-rem-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
       const kind = document.getElementById("entry-kind").value;
       const title = document.getElementById("entry-title").value.trim();
       const date = document.getElementById("entry-date").value;
@@ -3204,88 +3590,135 @@
       if (!title || !date) return;
 
       const stampId = Date.now();
-      if (kind === "appointment" || kind === "both") {
-        if (!Array.isArray(state.appointments)) state.appointments = [];
-        state.appointments.push({ id: "appt-" + stampId, title, date, time, notes });
-      }
-      if (kind === "reminder" || kind === "both") {
-        if (!Array.isArray(state.reminders)) state.reminders = [];
-        const rem = {
-          id: "rem-" + stampId,
-          uid: `zuzu-task-${stampId}@zuzubeautystudio.local`,
-          summary: `${title}${time ? " (" + time + ")" : ""}${notes ? " — " + notes : ""}`,
-          date,
-          time,
-          status: "NEEDS-ACTION"
-        };
-        state.reminders.push(rem);
-        await pushTaskToRadicale(rem);
-      }
-
-      if (state.radicale.url && (kind === "appointment" || kind === "both")) {
-        const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-        const pseudoOrder = { id: "appt-" + stampId, name: title + " (Appointment)", packageName: notes || "Quick Appointment", packagePrice: 0 };
-        const ics = buildEventICS(pseudoOrder, { date, time, location: notes }, 0);
-        try {
-          await caldavRequest("PUT", `${baseUrl}/zuzu-appt-${stampId}.ics`, ics, { "Content-Type": "text/calendar; charset=utf-8" });
-        } catch (err) {}
-      }
-
-      e.target.reset();
-      await saveState();
+      const hasAppointment = kind !== "reminder";
+      const hasReminder = kind !== "appointment";
+      const appointment = { id: "appt-" + stampId, title, date, time, notes, closed: false };
+      const reminder = {
+        id: "rem-" + stampId,
+        uid: `zuzu-task-${stampId}@zuzubeautystudio.local`,
+        summary: title + (notes ? " — " + notes : ""),
+        date,
+        time,
+        status: "NEEDS-ACTION"
+      };
+      if (hasAppointment) (state.appointments ||= []).push(appointment);
+      if (hasReminder) (state.reminders ||= []).push(reminder);
+      event.currentTarget.reset();
       renderAll();
-      if (state.radicale.url) {
-        await twoWaySyncRadicale();
-      } else {
-        showToast("Saved! Add Radicale URL in Sync tab for server push.");
-      }
+      showRadicaleTaskStatus("Saved in Zuzu. Syncing to Radicale...");
+      await saveState();
+
+      const results = [];
+      if (hasAppointment) results.push(await pushAppointmentToRadicale(appointment));
+      if (hasReminder) results.push(await pushTaskToRadicale(reminder, null, false));
+      const message = results.map((result) => result.message).join(" ");
+      showRadicaleTaskStatus(results.every((result) => result.ok) ? message : "Saved in Zuzu. " + message);
     });
 
-    document.getElementById("sync-radicale-tasks-btn")?.addEventListener("click", async () => {
-      const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-      if (!baseUrl) { showToast("Add Radicale URL in Radicale Sync tab first."); return; }
-      for (const rem of (state.reminders || [])) {
-        await pushTaskToRadicale(rem);
+    async function syncRadicaleTasks() {
+      const reminders = state.reminders || [];
+      if (!reminders.length) return "No saved reminders to send to Radicale.";
+      const collection = resolveRadicaleTaskCollection();
+      await checkRadicaleTaskCollection(collection);
+      let failed = 0;
+      let firstError = "";
+      for (const reminder of reminders) {
+        const result = await pushTaskToRadicale(reminder, collection, false);
+        if (!result.ok) {
+          failed++;
+          firstError ||= result.message;
+        }
       }
-      await twoWaySyncRadicale();
+      const summary = `${reminders.length - failed} of ${reminders.length} saved tasks sent to Radicale.`;
+      return failed ? `${summary} ${firstError}` : summary;
+    }
+
+    async function syncRadicaleCalendarAndTasks() {
+      if (manualRadicaleSync) return;
+      manualRadicaleSync = true;
+      const buttons = ["sync-radicale-tasks-btn", "sync-radicale-btn"].map((id) => document.getElementById(id));
+      buttons.forEach((button) => { button.disabled = true; });
+      showRadicaleTaskStatus("Checking the Radicale task list...");
+      try {
+        if (state.radicale?.url) await twoWaySyncRadicale();
+        showRadicaleTaskStatus(await syncRadicaleTasks());
+      } catch (error) {
+        showRadicaleTaskStatus("Task sync: " + error.message);
+      } finally {
+        manualRadicaleSync = false;
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    document.getElementById("sync-radicale-tasks-btn")?.addEventListener("click", syncRadicaleCalendarAndTasks);
+
+    document.querySelectorAll("[data-appointment-view], [data-reminder-view]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.appointmentView) appointmentView = button.dataset.appointmentView;
+        else reminderView = button.dataset.reminderView;
+        renderRemindersAndAppointments();
+      });
     });
 
     function renderRemindersAndAppointments() {
+      document.querySelectorAll("[data-appointment-view]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.dataset.appointmentView === appointmentView);
+      });
+      document.querySelectorAll("[data-reminder-view]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.dataset.reminderView === reminderView);
+      });
+
       const apptEl = document.getElementById("quick-appts-list");
       const remEl = document.getElementById("radicale-reminders-list");
-      if (apptEl) {
-        const appts = state.appointments || [];
-        apptEl.innerHTML = appts.length
-          ? appts.map((a) => `<div class="p-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 flex items-center justify-between text-xs sm:text-sm"><div><strong class="text-stone-900">${escapeHtml(a.date)}${a.time ? " " + escapeHtml(a.time) : ""}</strong> — ${escapeHtml(a.title)}${a.notes ? " (" + escapeHtml(a.notes) + ")" : ""}</div><button type="button" data-del-appt="${escapeHtml(a.id)}" class="text-red-600 font-semibold px-2">×</button></div>`).join("")
-          : '<p class="text-xs text-stone-400">No quick appointments yet.</p>';
-        apptEl.querySelectorAll("[data-del-appt]").forEach((b) => {
-          b.addEventListener("click", () => {
-            state.appointments = (state.appointments || []).filter((x) => x.id !== b.dataset.delAppt);
-            saveState();
-            renderRemindersAndAppointments();
-          });
+      const archiveAppointments = appointmentView === "archive";
+      const archiveReminders = reminderView === "archive";
+      const appointments = (state.appointments || []).filter((item) => Boolean(item.closed) === archiveAppointments);
+      const reminders = (state.reminders || []).filter((item) => isArchivedReminder(item) === archiveReminders);
+
+      apptEl.innerHTML = appointments.map((item) => `
+        <div class="p-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm">
+          <div><strong class="text-stone-900">${escapeHtml(item.date)}${item.time ? " " + escapeHtml(item.time) : ""}</strong> — ${escapeHtml(item.title)}${item.notes ? " (" + escapeHtml(item.notes) + ")" : ""}</div>
+          <div class="flex gap-1.5">
+            <button type="button" data-close-appt="${escapeHtml(item.id)}" class="px-2 py-1 rounded bg-white border border-stone-200 font-semibold">${item.closed ? "Reopen" : "Close"}</button>
+            <button type="button" data-del-appt="${escapeHtml(item.id)}" class="text-red-600 font-semibold px-2" aria-label="Remove appointment">×</button>
+          </div>
+        </div>`).join("") || `<p class="text-xs text-stone-400">${archiveAppointments ? "No archived appointments." : "No active appointments."}</p>`;
+      remEl.innerHTML = reminders.map((item) => `
+        <div class="p-2.5 rounded-xl border border-rose-100 bg-rose-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm">
+          <div class="${archiveReminders ? "text-stone-500" : "text-stone-800"}"><strong>${escapeHtml(item.date)}${item.time && !item.summary.includes("(" + item.time + ")") ? " " + escapeHtml(item.time) : ""}</strong>: ${escapeHtml(item.summary)}</div>
+          <div class="flex gap-1.5">
+            <button type="button" data-done-rem="${escapeHtml(item.id)}" class="px-2 py-1 rounded bg-white border border-stone-200 font-semibold">${archiveReminders ? "Reopen" : "Done"}</button>
+            <button type="button" data-del-rem="${escapeHtml(item.id)}" class="text-red-600 font-semibold px-1.5" aria-label="Remove reminder">×</button>
+          </div>
+        </div>`).join("") || `<p class="text-xs text-stone-400">${archiveReminders ? "No archived reminders or tasks." : "No active reminders or tasks."}</p>`;
+
+      apptEl.querySelectorAll("[data-close-appt]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const item = (state.appointments || []).find((appointment) => appointment.id === button.dataset.closeAppt);
+          if (!item) return;
+          item.closed = !item.closed;
+          renderRemindersAndAppointments();
+          await saveState();
+          showToast(item.closed ? "Appointment moved to Archive." : "Appointment reopened.");
         });
-      }
-      if (remEl) {
-        const rems = state.reminders || [];
-        remEl.innerHTML = rems.length
-          ? rems.map((r) => `<div class="p-2.5 rounded-xl border border-rose-100 bg-rose-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm"><div class="${r.status === "COMPLETED" ? "line-through text-stone-400" : "text-stone-800"}"><strong>${escapeHtml(r.date)}</strong>: ${escapeHtml(r.summary)}</div><div class="flex gap-1.5"><button type="button" data-done-rem="${escapeHtml(r.id)}" class="px-2 py-1 rounded bg-white border border-stone-200 font-semibold">${r.status === "COMPLETED" ? "Reopen" : "Done"}</button><button type="button" data-del-rem="${escapeHtml(r.id)}" class="text-red-600 font-semibold px-1.5">×</button></div></div>`).join("")
-          : '<p class="text-xs text-stone-400">No Radicale reminders/tasks yet.</p>';
-        remEl.querySelectorAll("[data-done-rem]").forEach((b) => {
-          b.addEventListener("click", async () => {
-            const item = (state.reminders || []).find((x) => x.id === b.dataset.doneRem);
-            if (!item) return;
-            item.status = item.status === "COMPLETED" ? "NEEDS-ACTION" : "COMPLETED";
-            await pushTaskToRadicale(item);
-            saveState();
-            renderRemindersAndAppointments();
-          });
+      });
+      remEl.querySelectorAll("[data-done-rem]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const item = (state.reminders || []).find((reminder) => reminder.id === button.dataset.doneRem);
+          if (!item) return;
+          setReminderCompletion(item, !isArchivedReminder(item));
+          renderAll();
+          await saveState();
+          await pushTaskToRadicale(item);
         });
-        remEl.querySelectorAll("[data-del-rem]").forEach((b) => {
-          b.addEventListener("click", () => {
-            state.reminders = (state.reminders || []).filter((x) => x.id !== b.dataset.delRem);
-            saveState();
-            renderRemindersAndAppointments();
+      });
+
+      for (const [list, key, attribute] of [[apptEl, "appointments", "delAppt"], [remEl, "reminders", "delRem"]]) {
+        list.querySelectorAll(key === "appointments" ? "[data-del-appt]" : "[data-del-rem]").forEach((button) => {
+          button.addEventListener("click", () => {
+            state[key] = (state[key] || []).filter((item) => item.id !== button.dataset[attribute]);
+            void saveState();
+            renderAll();
           });
         });
       }
@@ -3340,7 +3773,8 @@
     // --- Feature 10: Freelance Worker Day-wise Payments ---
     document.getElementById("add-freelance-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
-      const worker = document.getElementById("free-worker-name").value.trim();
+      const workerId = document.getElementById("free-worker-name").value;
+      const worker = ensureFreelancerRoster().find((person) => String(person.id) === workerId)?.name;
       const date = document.getElementById("free-work-date").value;
       const desc = document.getElementById("free-work-desc").value.trim();
       const amount = Number(document.getElementById("free-work-amt").value || 0);
@@ -3376,6 +3810,15 @@
     function renderFreelancePayments() {
       const chipsEl = document.getElementById("freelancer-roster-chips");
       const roster = ensureFreelancerRoster();
+      const workerSelect = document.getElementById("free-worker-name");
+      if (workerSelect) {
+        const selected = workerSelect.value;
+        workerSelect.replaceChildren(new Option(roster.length ? "Choose a freelancer" : "Add a freelancer above first", ""));
+        for (const person of roster) {
+          workerSelect.add(new Option(person.role ? person.name + " · " + person.role : person.name, person.id));
+        }
+        workerSelect.value = roster.some((person) => String(person.id) === selected) ? selected : "";
+      }
       if (chipsEl) {
         chipsEl.innerHTML = roster.length
           ? roster.map((r) => `
@@ -4049,7 +4492,7 @@
       document.getElementById("quick-enquiry-panel")?.classList.toggle("hidden");
     });
         document.getElementById("qa-payment-btn")?.addEventListener("click", () => switchTab("billing"));
-    document.getElementById("qa-expense-btn")?.addEventListener("click", () => switchTab("staff"));
+    document.getElementById("qa-expense-btn")?.addEventListener("click", () => switchTab("expense"));
     document.getElementById("hub-see-all-cal-btn")?.addEventListener("click", () => switchTab("calendar"));
 
     const ENQUIRY_STAGES = ["New Enquiry", "Follow-up", "Confirmed"];
@@ -4086,7 +4529,7 @@
       const previous = getEnquiryReminder(lead);
       if (close || !lead.followUpDate) {
         if (!previous || previous.status === "COMPLETED") return;
-        previous.status = "COMPLETED";
+        setReminderCompletion(previous, true);
         return previous;
       }
       if (!previous && state.workflows?.autoFollowUp === false) return;
@@ -4102,7 +4545,7 @@
       reminder.summary = summary;
       reminder.date = lead.followUpDate;
       reminder.time = time;
-      reminder.status = "NEEDS-ACTION";
+      setReminderCompletion(reminder, false);
       lead.reminderId = reminder.id;
       if (!previous) (state.reminders ||= []).push(reminder);
       return reminder;
@@ -4339,22 +4782,13 @@
 
 
     const LOOK_CATEGORIES = ["Inspiration", "Trial Makeup", "Before & After", "Hairstyle Reference", "Final Event"];
-    const EXP_CATS = ["Cosmetics Purchases", "Travel", "Food", "Rent", "Electricity", "Staff", "Freelance"];
-
-    if (!Array.isArray(state.expenses)) {
-      state.expenses = [
-        { id: "exp-1", category: "Rent", bookingId: "SHARED", date: addDaysISO(0), amount: 8500, note: "Studio monthly rent" },
-        { id: "exp-2", category: "Electricity", bookingId: "SHARED", date: addDaysISO(0), amount: 1450, note: "EB bill" },
-        { id: "exp-3", category: "Cosmetics Purchases", bookingId: "SHARED", date: addDaysISO(-2), amount: 4200, note: "Base, lashes & setting mist" }
-      ];
-    }
-
-        function ensureFreelancerRoster() {
-      if (!Array.isArray(state.freelancers)) state.freelancers = [];
+    function ensureFreelancerRoster() {
+      if (Array.isArray(state.freelancers)) return state.freelancers;
+      state.freelancers = [];
       (state.freelancePayments || []).forEach((f) => {
         if (f && f.worker && !state.freelancers.some((r) => r.name.trim().toLowerCase() === String(f.worker).trim().toLowerCase())) {
           state.freelancers.push({
-            id: "fr-r-" + String(f.worker).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+            id: "fr-r-history-" + state.freelancers.length,
             name: String(f.worker).trim(),
             role: "Freelancer"
           });
@@ -4605,17 +5039,20 @@
     const immichPickerPrevious = document.getElementById("immich-shared-prev-btn");
     const immichPickerNext = document.getElementById("immich-shared-next-btn");
     const immichPickerChoose = document.getElementById("immich-shared-choose-btn");
+    const immichPickerSort = document.getElementById("immich-timeline-sort");
     const immichDateFormatter = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "UTC" });
     let currentImmichPicker = null;
 
     function immichTimelineError(result, status) {
-      if (status === 401) return "Sign in to Zuzu to browse Immich photos.";
+      if (status === 401) return "Sign in to Zuzu to browse Immich.";
       if (result.error === "immich_not_configured") return "Save your Immich API key in Studio Settings first.";
+      if (result.error === "immich_recently_added_unavailable") return "Could not sort by upload date. Choose Date taken to view the timeline.";
+      if (result.error === "immich_recently_added_busy") return "Immich has too many recent uploads to sort during this import. Try Date taken or try again later.";
       const upstreamStatus = result.upstreamStatus || result.status;
       if (upstreamStatus === 401 || upstreamStatus === 403) {
         return "Check the saved Immich API key and its asset.read and asset.view permissions.";
       }
-      return "Could not load Immich photos. Check the server and try again.";
+      return "Could not load Immich media. Check the server and try again.";
     }
 
     function updateImmichPickerControls(picker) {
@@ -4624,18 +5061,22 @@
       immichPickerNext.disabled = disabled || !picker.hasMore;
       immichPickerChoose.disabled = disabled || !picker.selected.size;
       immichPickerClose.disabled = picker.importing;
+      immichPickerSort.disabled = disabled;
+      const selectionName = picker.allowVideo ? "selection" : "selected photos";
       immichPickerChoose.textContent = picker.importing
-        ? "Importing photos…"
-        : picker.selected.size ? "Use selected photos (" + picker.selected.size + ")" : "Use selected photos";
+        ? "Importing…"
+        : "Use " + selectionName + (picker.selected.size ? " (" + picker.selected.size + ")" : "");
       document.getElementById("immich-shared-page-label").textContent = "Page " + picker.page;
     }
 
-    function openSharedImmichPicker({ multiple = false, onSelect }) {
+    function openSharedImmichPicker({ multiple = false, allowVideo = false, onSelect }) {
       if (currentImmichPicker) return;
       const picker = {
         multiple,
         onSelect,
-        selected: new Set(),
+        allowVideo,
+        sort: immichPickerSort.value,
+        selected: new Map(),
         cursors: new Map(),
         trigger: document.activeElement,
         page: 1,
@@ -4645,9 +5086,9 @@
         importing: false
       };
       currentImmichPicker = picker;
-      document.getElementById("immich-shared-mode").textContent = multiple
-        ? "Newest first. Select up to 12 photos."
-        : "Newest first. Select one photo.";
+      document.getElementById("immich-shared-mode").textContent = allowVideo
+        ? "Choose one photo or a video up to 8 MB."
+        : (multiple ? "Choose up to 12 photos. Videos are available for campaigns." : "Choose one photo. Videos are available for campaigns.");
       immichPickerGrid.replaceChildren();
       immichPickerModal.classList.remove("hidden");
       immichPickerClose.focus();
@@ -4680,17 +5121,34 @@
           previousDate = asset.date;
         }
         const label = document.createElement("label");
-        label.className = "relative cursor-pointer rounded-lg focus-within:ring-2 focus-within:ring-indigo-500";
+        const video = asset.type === "VIDEO";
+        const canSelect = !video || picker.allowVideo;
+        label.className = "relative rounded-lg focus-within:ring-2 focus-within:ring-indigo-500 " + (canSelect ? "cursor-pointer" : "cursor-not-allowed");
         const img = document.createElement("img");
         img.loading = "lazy";
         img.alt = "";
+        const missingPreview = document.createElement("span");
+        missingPreview.className = "hidden flex aspect-square items-center justify-center rounded-lg border border-stone-200 bg-stone-100 p-2 text-center text-xs text-stone-500";
+        missingPreview.textContent = "Preview unavailable";
+        img.addEventListener("error", () => {
+          img.classList.add("hidden");
+          missingPreview.classList.remove("hidden");
+        }, { once: true });
         img.src = "/api/immich/thumbnail?id=" + encodeURIComponent(asset.id);
         img.className = "aspect-square w-full rounded-lg border border-stone-200 bg-stone-100 object-cover";
+        label.append(img, missingPreview);
+        if (video) {
+          const badge = document.createElement("span");
+          badge.className = "absolute bottom-1.5 left-1.5 rounded bg-stone-900/80 px-1.5 py-0.5 text-xs font-semibold text-white";
+          badge.textContent = "▶ Video";
+          label.append(badge);
+        }
         const input = document.createElement("input");
         input.type = picker.multiple ? "checkbox" : "radio";
-        input.name = "immich-photo";
+        input.name = "immich-media";
+        input.disabled = !canSelect;
         input.className = "absolute right-1.5 top-1.5 h-5 w-5 accent-indigo-600";
-        input.setAttribute("aria-label", "Select Immich photo " + (asset.date || ""));
+        input.setAttribute("aria-label", (canSelect ? "Select " : "Campaign only ") + (video ? "video " : "photo ") + (asset.date || ""));
         input.checked = picker.selected.has(asset.id);
         input.addEventListener("change", () => {
           if (!picker.multiple) picker.selected.clear();
@@ -4699,12 +5157,12 @@
             immichPickerStatus.textContent = "You can select up to 12 photos.";
             return;
           }
-          if (input.checked) picker.selected.add(asset.id);
+          if (input.checked) picker.selected.set(asset.id, asset);
           else picker.selected.delete(asset.id);
           immichPickerStatus.textContent = "";
           updateImmichPickerControls(picker);
         });
-        label.append(img, input);
+        label.append(input);
         grid.append(label);
       }
       immichPickerGrid.replaceChildren(sections);
@@ -4715,14 +5173,14 @@
       if (picker.loading || picker.importing) return;
       picker.loading = true;
       picker.retryPage = page;
-      const params = new URLSearchParams({ page: String(page) });
+      const params = new URLSearchParams({ page: String(page), sort: picker.sort });
       const cursor = picker.cursors.get(page);
       if (cursor) params.set("cursor", cursor);
       updateImmichPickerControls(picker);
-      immichPickerStatus.textContent = "Loading timeline photos…";
+      immichPickerStatus.textContent = "Loading timeline…";
       immichPickerRetry.classList.add("hidden");
       try {
-        const response = await fetch("/api/immich/assets?" + params.toString(), { credentials: "same-origin" });
+        const response = await fetch("/api/immich/assets?" + params.toString(), { credentials: "same-origin", cache: "no-store" });
         const result = await response.json().catch(() => ({}));
         if (currentImmichPicker !== picker) return;
         if (!response.ok) throw new Error(immichTimelineError(result, response.status));
@@ -4732,7 +5190,11 @@
         if (result.nextCursor) picker.cursors.set(page + 1, result.nextCursor);
         else picker.cursors.delete(page + 1);
         renderImmichTimeline(picker, assets);
-        immichPickerStatus.textContent = assets.length ? "" : "No photos on this page of the Immich timeline.";
+        const hours = Number(result.recentHours);
+        const range = hours >= 48 ? (hours / 24) + " days" : hours + " hours";
+        immichPickerStatus.textContent = !assets.length
+          ? "No media on this page of the Immich timeline."
+          : hours > 0 ? "Uploads from the last " + range + "." : "";
       } catch (error) {
         if (currentImmichPicker !== picker) return;
         immichPickerStatus.textContent = error instanceof TypeError
@@ -4767,6 +5229,29 @@
       }
     }
 
+    async function getImmichVideoCopy(id) {
+      const response = await fetch("/api/immich/video?id=" + encodeURIComponent(id), { credentials: "same-origin" });
+      if (response.status === 413) throw new Error("This video is larger than 8 MB. Choose a shorter clip for the campaign.");
+      if (!response.ok) throw new Error("Immich could not provide this video. Check the key permissions and try again after the video has processed.");
+      const video = await response.blob();
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("The selected video could not be read."));
+        reader.readAsDataURL(video);
+      });
+    }
+
+    immichPickerSort.addEventListener("change", () => {
+      const picker = currentImmichPicker;
+      if (!picker || picker.loading || picker.importing) return;
+      picker.sort = immichPickerSort.value;
+      picker.page = 1;
+      picker.hasMore = false;
+      picker.cursors.clear();
+      immichPickerGrid.replaceChildren();
+      void loadSharedImmichPage(picker, 1);
+    });
     immichPickerPrevious.addEventListener("click", () => {
       const picker = currentImmichPicker;
       if (picker?.page > 1) loadSharedImmichPage(picker, picker.page - 1);
@@ -4793,13 +5278,16 @@
       immichPickerStatus.textContent = "";
       updateImmichPickerControls(picker);
       try {
-        const photos = [];
-        for (const id of picker.selected) photos.push(await compressImmichCopy(id));
-        await picker.onSelect(photos);
+        const media = [...picker.selected.values()];
+        const copies = [];
+        for (const asset of media) {
+          copies.push(asset.type === "VIDEO" ? await getImmichVideoCopy(asset.id) : await compressImmichCopy(asset.id));
+        }
+        await picker.onSelect(copies, media);
         picker.importing = false;
         closeSharedImmichPicker();
       } catch (error) {
-        immichPickerStatus.textContent = error.message || "Could not import the selected photos.";
+        immichPickerStatus.textContent = error.message || "Could not import the selection.";
       } finally {
         picker.importing = false;
         if (currentImmichPicker === picker) updateImmichPickerControls(picker);
@@ -4848,11 +5336,18 @@
       } });
     });
     document.getElementById("camp-media-immich-btn")?.addEventListener("click", () => {
-      openSharedImmichPicker({ onSelect: ([dataUrl]) => {
-        pendingCampaignMedia = { dataUrl, type: "image", name: "Immich photo" };
-        document.getElementById("camp-media-status").textContent = "Photo attached from Immich";
+      openSharedImmichPicker({ allowVideo: true, onSelect: ([dataUrl], [asset]) => {
+        const video = asset.type === "VIDEO";
+        const type = video ? "video" : "image";
+        pendingCampaignMedia = { dataUrl, type, name: "Immich " + (video ? "video" : "photo") };
+        document.getElementById("camp-media-status").textContent = (video ? "Video" : "Photo") + " attached from Immich";
         const preview = document.getElementById("camp-media-preview");
-        preview.innerHTML = '<img src="' + dataUrl + '" class="max-h-48 rounded-xl border border-rose-200 object-cover"/>';
+        const media = document.createElement(video ? "video" : "img");
+        media.src = dataUrl;
+        media.className = "max-h-52 rounded-xl border border-rose-200 object-cover";
+        if (video) media.controls = true;
+        else media.alt = "Campaign photo";
+        preview.replaceChildren(media);
         preview.classList.remove("hidden");
         document.getElementById("camp-clear-media-btn").classList.remove("hidden");
       } });
@@ -4920,6 +5415,97 @@
       return `upi://pay?${params}`;
     }
 
+    const builtInExpenseCategories = [
+      "Cosmetics Purchases", "Travel", "Food", "Rent", "Electricity", "Staff", "Freelance"
+    ];
+    const requiredExpenseCategories = new Set(["Staff", "Freelance"]);
+    let expenseCategoryDraft = [];
+    let savedExpenseCategoryIds = new Set();
+
+    function getExpenseCategories() {
+      const categories = new Map(builtInExpenseCategories.map((id) => [id, { id, label: id, archived: false }]));
+      for (const category of Array.isArray(state.expenseCategories) ? state.expenseCategories : []) {
+        if (typeof category?.id !== "string" || !category.id || typeof category.label !== "string" || !category.label.trim()) continue;
+        categories.set(category.id, {
+          id: category.id,
+          label: category.label.trim(),
+          archived: category.archived === true && !requiredExpenseCategories.has(category.id)
+        });
+      }
+      for (const expense of Array.isArray(state.expenses) ? state.expenses : []) {
+        const id = expense?.category;
+        if (typeof id === "string" && id && !categories.has(id)) {
+          categories.set(id, { id, label: id, archived: true });
+        }
+      }
+      return Array.from(categories.values());
+    }
+
+    function renderExpenseCategorySettings() {
+      const list = document.getElementById("settings-expense-categories");
+      list.replaceChildren();
+      for (const [index, category] of expenseCategoryDraft.entries()) {
+        const row = document.createElement("div");
+        row.className = "flex flex-wrap items-center gap-2";
+        const label = document.createElement("input");
+        label.type = "text";
+        label.className = "min-w-28 flex-1 rounded-lg border border-stone-200 bg-white px-3 py-2";
+        label.maxLength = 60;
+        label.placeholder = "Category name";
+        label.setAttribute("aria-label", "Expense category name");
+        label.value = category.label;
+        label.addEventListener("input", () => { category.label = label.value; });
+        row.appendChild(label);
+        if (!requiredExpenseCategories.has(category.id)) {
+          const action = document.createElement("button");
+          action.type = "button";
+          action.className = "rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold";
+          const isSaved = savedExpenseCategoryIds.has(category.id);
+          action.textContent = !isSaved ? "Remove" : category.archived ? "Restore" : "Archive";
+          action.addEventListener("click", () => {
+            if (isSaved) category.archived = !category.archived;
+            else expenseCategoryDraft.splice(index, 1);
+            renderExpenseCategorySettings();
+          });
+          row.appendChild(action);
+        }
+        list.appendChild(row);
+      }
+    }
+
+    function openExpenseCategorySettings() {
+      expenseCategoryDraft = getExpenseCategories();
+      savedExpenseCategoryIds = new Set(expenseCategoryDraft.map((category) => category.id));
+      renderExpenseCategorySettings();
+    }
+
+    function readExpenseCategorySettings() {
+      const categories = expenseCategoryDraft.map((category) => ({ ...category, label: category.label.trim() }));
+      const names = new Set();
+      for (const category of categories) {
+        const name = category.label.toLocaleLowerCase();
+        if (!name || names.has(name)) {
+          showToast("Enter a different name for each expense category.");
+          document.getElementById("expense-category-settings")?.scrollIntoView({ block: "nearest" });
+          return null;
+        }
+        names.add(name);
+      }
+      return categories;
+    }
+
+    document.getElementById("settings-add-expense-category").addEventListener("click", () => {
+      const id = "expense-category-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+      expenseCategoryDraft.push({ id, label: "", archived: false });
+      renderExpenseCategorySettings();
+      document.querySelector("#settings-expense-categories > div:last-child input")?.focus();
+    });
+
+    document.getElementById("open-expense-settings-btn").addEventListener("click", () => {
+      document.getElementById("edit-studio-btn").click();
+      document.getElementById("expense-category-settings").scrollIntoView({ block: "nearest" });
+    });
+
     function getAllStudioExpenses() {
       const manual = Array.isArray(state.expenses) ? state.expenses : [];
       const free = (state.freelancePayments || []).map((f) => ({
@@ -4933,95 +5519,41 @@
       return [...manual, ...free];
     }
 
-    function calcActualBookingProfit(order) {
-      const t = getOrderTotals(order);
-      const g = getGstBreakdown(order, t.total);
-      const revenue = Number(g.grandTotal || 0);
-      const allExps = getAllStudioExpenses();
-      const directCost = allExps
-        .filter((ex) => String(ex.bookingId || "") === String(order.id))
-        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
-      const sharedPool = allExps
-        .filter((ex) => !ex.bookingId || ex.bookingId === "SHARED")
-        .reduce((s, ex) => s + Number(ex.amount || 0), 0);
-      const allocatedOverhead = Math.round(sharedPool / Math.max(1, (state.orders || []).length));
-      const actualProfit = revenue - directCost - allocatedOverhead;
-      return { revenue, directCost, allocatedOverhead, actualProfit };
-    }
-
-    document.getElementById("studio-expense-form")?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const category = document.getElementById("st-exp-cat")?.value || "Cosmetics Purchases";
-      const bookingId = document.getElementById("st-exp-booking")?.value || "SHARED";
-      const date = document.getElementById("st-exp-date")?.value || addDaysISO(0);
-      const amount = Number(document.getElementById("st-exp-amt")?.value || 0);
-      const note = (document.getElementById("st-exp-note")?.value || "").trim();
+    document.getElementById("studio-expense-form")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const category = getExpenseCategories().find((item) =>
+        item.id === document.getElementById("st-exp-cat").value && !item.archived
+      );
+      const bookingId = document.getElementById("st-exp-booking").value || "SHARED";
+      const date = document.getElementById("st-exp-date").value || addDaysISO(0);
+      const amount = Number(document.getElementById("st-exp-amt").value);
+      const note = document.getElementById("st-exp-note").value.trim();
+      if (!category || !Number.isFinite(amount) || amount < 0) return;
       if (!Array.isArray(state.expenses)) state.expenses = [];
-      state.expenses.unshift({ id: "exp-" + Date.now(), category, bookingId, date, amount, note });
-      e.target.reset();
-      const dEl = document.getElementById("st-exp-date");
-      if (dEl) dEl.value = addDaysISO(0);
+      state.expenses.unshift({ id: "exp-" + Date.now(), category: category.id, bookingId, date, amount, note });
+      event.target.reset();
       saveState();
       renderExpensesAndBookingProfit();
-      renderExpensesMonthWise();
-      syncActualProfitTableByMonth();
-      showToast(`Added ${category} expense`);
+      showToast("Added " + category.label + " expense");
     });
 
     function renderExpensesAndBookingProfit() {
-      const dEl = document.getElementById("st-exp-date");
-      if (dEl && !dEl.value) dEl.value = addDaysISO(0);
-      const bSel = document.getElementById("st-exp-booking");
-      if (bSel) {
-        const cur = bSel.value || "SHARED";
-        bSel.innerHTML = `<option value="SHARED">Shared Studio Overhead</option>` +
-          (state.orders || []).map((o) => `<option value="${escapeHtml(o.id)}" ${String(o.id) === cur ? "selected" : ""}>${escapeHtml(o.name)}</option>`).join("");
-      }
+      const date = document.getElementById("st-exp-date");
+      if (!date.value) date.value = addDaysISO(0);
 
-      const allExps = getAllStudioExpenses();
-      const catGrid = document.getElementById("st-exp-cat-grid");
-      if (catGrid) {
-        catGrid.innerHTML = EXP_CATS.map((cat) => {
-          const sum = allExps.filter((x) => x.category === cat).reduce((s, x) => s + Number(x.amount || 0), 0);
-          return `<div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200"><p class="text-[11px] font-semibold text-stone-500 truncate">${escapeHtml(cat)}</p><p class="text-sm font-bold text-stone-900 mt-0.5">${formatINR(sum)}</p></div>`;
-        }).join("");
-      }
+      const categorySelect = document.getElementById("st-exp-cat");
+      const selectedCategory = categorySelect.value;
+      const activeCategories = getExpenseCategories().filter((category) => !category.archived);
+      categorySelect.replaceChildren(...activeCategories.map((category) => new Option(category.label, category.id)));
+      if (activeCategories.some((category) => category.id === selectedCategory)) categorySelect.value = selectedCategory;
 
-      const tbody = document.getElementById("st-booking-profit-tbody");
-      const pill = document.getElementById("profit-summary-pill");
-      let totalRev = 0, totalProf = 0;
-      if (tbody) {
-        tbody.innerHTML = (state.orders || []).length
-          ? (state.orders || []).map((o) => {
-            const p = calcActualBookingProfit(o);
-            totalRev += p.revenue;
-            totalProf += p.actualProfit;
-            const cls = p.actualProfit >= 0 ? "text-emerald-700" : "text-rose-600";
-            return `<tr><td class="py-2.5 pr-3 font-semibold text-stone-900">${escapeHtml(o.name)}</td><td class="py-2.5 px-3 text-right font-semibold">${formatINR(p.revenue)}</td><td class="py-2.5 px-3 text-right text-stone-600">${formatINR(p.directCost)}</td><td class="py-2.5 px-3 text-right text-stone-600">${formatINR(p.allocatedOverhead)}</td><td class="py-2.5 pl-3 text-right font-bold ${cls}">${formatINR(p.actualProfit)}</td></tr>`;
-          }).join("")
-          : '<tr><td colspan="5" class="py-4 text-center text-stone-400">No bookings yet.</td></tr>';
-      }
-      if (pill) {
-        const margin = totalRev > 0 ? Math.round((totalProf / totalRev) * 100) : 0;
-        pill.textContent = `Actual Profit: ${formatINR(totalProf)} (${margin}%)`;
-      }
+      const bookingSelect = document.getElementById("st-exp-booking");
+      const selectedBooking = bookingSelect.value;
+      bookingSelect.replaceChildren(new Option("Shared Studio Overhead", "SHARED"));
+      for (const booking of state.orders || []) bookingSelect.add(new Option(booking.name, booking.id));
+      if (Array.from(bookingSelect.options).some((option) => option.value === selectedBooking)) bookingSelect.value = selectedBooking;
 
-      const entriesEl = document.getElementById("st-exp-entries");
-      if (entriesEl) {
-        const manualExps = state.expenses || [];
-        entriesEl.innerHTML = manualExps.map((ex) => {
-          const linked = (state.orders || []).find((o) => String(o.id) === String(ex.bookingId));
-          const who = linked ? `Booking: ${linked.name}` : "Shared Overhead";
-          return `<div class="p-2.5 rounded-xl border border-stone-200 bg-stone-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm"><div><strong>${escapeHtml(ex.category)}</strong> <span class="text-stone-500">• ${escapeHtml(ex.date || "")} • ${escapeHtml(who)}</span>${ex.note ? `<p class="text-xs text-stone-600">${escapeHtml(ex.note)}</p>` : ""}</div><div class="flex items-center gap-2"><span class="font-bold">${formatINR(ex.amount)}</span><button type="button" data-rm-st-exp="${escapeHtml(ex.id)}" class="text-red-600 font-semibold px-1.5">×</button></div></div>`;
-        }).join("");
-        entriesEl.querySelectorAll("[data-rm-st-exp]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            state.expenses = (state.expenses || []).filter((x) => x.id !== btn.dataset.rmStExp);
-            saveState();
-            renderExpensesAndBookingProfit();
-          });
-        });
-      }
+      renderExpensesMonthWise();
     }
 
 
@@ -5093,14 +5625,6 @@
 
     document.getElementById("cal-daily-time-date")?.addEventListener("change", renderDailyTimeWiseView);
 
-    // Wire Enquiry and Expense top nav buttons
-    
-    document.getElementById("tab-expense-nav")?.addEventListener("click", () => {
-      switchTab("statements");
-      document.getElementById("expense-profit-card")?.scrollIntoView({ behavior: "smooth" });
-    });
-
-
     document.getElementById("settings-open-radicale-btn")?.addEventListener("click", () => {
       document.getElementById("studio-modal")?.classList.add("hidden");
       switchTab("schedule");
@@ -5109,57 +5633,56 @@
       document.getElementById("studio-modal")?.classList.add("hidden");
       switchTab("customer-view");
     });
-    // Month-wise dropdown filter for Studio Expenses & Actual Profit Per Bridal Booking
-    const _origRenderExpProfit = typeof renderExpensesAndBookingProfit === "function" ? renderExpensesAndBookingProfit : null;
     function renderExpensesMonthWise() {
-      const mSel = document.getElementById("st-exp-month-filter");
+      const monthSelect = document.getElementById("st-exp-month-filter");
+      const previousMonth = monthSelect.value;
+      const allExpenses = getAllStudioExpenses();
       const allManual = Array.isArray(state.expenses) ? state.expenses : [];
-      const months = Array.from(new Set(
-        allManual.map((x) => (x.date || "").slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m))
-      )).sort().reverse();
-      if (mSel) {
-        const prevM = mSel.value || "ALL";
-        mSel.innerHTML = `<option value="ALL">All Months</option>` +
-          months.map((m) => `<option value="${escapeHtml(m)}" ${m === prevM ? "selected" : ""}>${escapeHtml(m)}</option>`).join("");
-      }
-      const selMonth = mSel ? mSel.value : "ALL";
-      const filteredManual = selMonth === "ALL"
-        ? allManual
-        : allManual.filter((x) => (x.date || "").startsWith(selMonth));
-      const freeList = (state.freelancePayments || []).filter((f) => selMonth === "ALL" || (f.date || "").startsWith(selMonth));
-
-      const catGrid = document.getElementById("st-exp-cat-grid");
-      const combined = [
-        ...filteredManual,
-        ...freeList.map((f) => ({ id: "fr-" + f.id, category: "Freelance", bookingId: "SHARED", date: f.date, amount: Number(f.amount || 0), note: f.worker }))
-      ];
-      if (catGrid) {
-        catGrid.innerHTML = EXP_CATS.map((cat) => {
-          const sum = combined.filter((x) => x.category === cat).reduce((s, x) => s + Number(x.amount || 0), 0);
-          return `<div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200"><p class="text-[11px] font-semibold text-stone-500 truncate">${escapeHtml(cat)}</p><p class="text-sm font-bold text-stone-900 mt-0.5">${formatINR(sum)}</p></div>`;
-        }).join("");
+      const months = [...new Set(allExpenses.map((expense) => String(expense.date || "").slice(0, 7))
+        .filter((month) => /^\d{4}-\d{2}$/.test(month)))].sort().reverse();
+      monthSelect.replaceChildren(new Option("All Months", "ALL"), ...months.map((month) => new Option(month, month)));
+      if (months.includes(previousMonth)) monthSelect.value = previousMonth;
+      const month = monthSelect.value;
+      const matchesMonth = (expense) => month === "ALL" || String(expense.date || "").startsWith(month);
+      const categories = getExpenseCategories();
+      const labels = new Map(categories.map((category) => [category.id, category.label]));
+      const totals = new Map();
+      for (const expense of allExpenses.filter(matchesMonth)) {
+        totals.set(expense.category, (totals.get(expense.category) || 0) + Number(expense.amount || 0));
       }
 
-      const entriesEl = document.getElementById("st-exp-entries");
-      if (entriesEl) {
-        entriesEl.innerHTML = filteredManual.length
-          ? filteredManual.map((ex) => {
-            const linked = (state.orders || []).find((o) => String(o.id) === String(ex.bookingId));
-            const who = linked ? `Booking: ${linked.name}` : "Shared Overhead";
-            return `<div class="p-2.5 rounded-xl border border-stone-200 bg-stone-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm"><div><strong>${escapeHtml(ex.category)}</strong> <span class="text-stone-500">• ${escapeHtml(ex.date || "")} • ${escapeHtml(who)}</span>${ex.note ? `<p class="text-xs text-stone-600">${escapeHtml(ex.note)}</p>` : ""}</div><div class="flex items-center gap-2"><span class="font-bold">${formatINR(ex.amount)}</span><button type="button" data-rm-st-exp="${escapeHtml(ex.id)}" class="text-red-600 font-semibold px-1.5">×</button></div></div>`;
-          }).join("")
-          : `<p class="text-xs text-stone-400">No expense entries for ${escapeHtml(selMonth === "ALL" ? "selected filter" : selMonth)}.</p>`;
-        entriesEl.querySelectorAll("[data-rm-st-exp]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            state.expenses = (state.expenses || []).filter((x) => x.id !== btn.dataset.rmStExp);
-            saveState();
-            renderExpensesMonthWise();
-          });
+      document.getElementById("st-exp-cat-grid").innerHTML = categories
+        .filter((category) => !category.archived || totals.has(category.id))
+        .map((category) => '<div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">'
+          + '<p class="text-[11px] font-semibold text-stone-500 break-words">' + escapeHtml(category.label) + '</p>'
+          + '<p class="text-sm font-bold text-stone-900 mt-0.5">' + formatINR(totals.get(category.id) || 0) + '</p></div>')
+        .join("");
+
+      const entries = document.getElementById("st-exp-entries");
+      const selectedExpenses = allManual.filter(matchesMonth);
+      const bookings = new Map((state.orders || []).map((booking) => [String(booking.id), booking.name]));
+      entries.innerHTML = selectedExpenses.length ? selectedExpenses.map((expense) => {
+        const label = labels.get(expense.category) || expense.category || "Other";
+        const booking = bookings.get(String(expense.bookingId));
+        const who = booking ? "Booking: " + booking : "Shared Overhead";
+        const note = expense.note ? '<p class="text-xs text-stone-600">' + escapeHtml(expense.note) + '</p>' : '';
+        return '<div class="p-2.5 rounded-xl border border-stone-200 bg-stone-50/40 flex items-center justify-between gap-2 text-xs sm:text-sm">'
+          + '<div><strong>' + escapeHtml(label) + '</strong> <span class="text-stone-500">• '
+          + escapeHtml(expense.date || "") + ' • ' + escapeHtml(who) + '</span>' + note + '</div>'
+          + '<div class="flex items-center gap-2"><span class="font-bold">' + formatINR(expense.amount) + '</span>'
+          + '<button type="button" data-rm-st-exp="' + escapeHtml(expense.id) + '" aria-label="Remove expense" class="text-red-600 font-semibold px-1.5">×</button></div></div>';
+      }).join("") : '<p class="text-xs text-stone-400">No expense entries for this filter.</p>';
+      entries.querySelectorAll("[data-rm-st-exp]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.expenses = allManual.filter((expense) => String(expense.id) !== button.dataset.rmStExp);
+          saveState();
+          renderExpensesMonthWise();
         });
-      }
+      });
+      syncActualProfitTableByMonth();
     }
 
-    document.getElementById("st-exp-month-filter")?.addEventListener("change", renderExpensesMonthWise);
+    document.getElementById("st-exp-month-filter").addEventListener("change", renderExpensesMonthWise);
 
 
     let bookingsSubtab = "active";
@@ -5310,10 +5833,6 @@
       }
     }
 
-    document.getElementById("st-exp-month-filter")?.addEventListener("change", () => {
-      renderExpensesMonthWise();
-      syncActualProfitTableByMonth();
-    });
     document.getElementById("tab-inventory")?.addEventListener("click", () => {
       switchTab("inventory");
       renderInventoryAndVanity();
@@ -5375,120 +5894,80 @@
     }
 
 
-    // Radicale Contacts Sync / Upload helper
-    function parseVcfMultiple(rawText) {
-      const cards = String(rawText || "").split(/BEGIN:VCARD/i).slice(1);
-      const out = [];
-      cards.forEach((card) => {
-        const fnM = card.match(/^FN[^:]*:(.*)$/im);
-        const telM = card.match(/^TEL[^:]*:(.*)$/im);
-        const phone = telM ? telM[1].replace(/[^\d+\s-]/g, "").trim() : "";
-        const name = fnM ? fnM[1].trim() : "";
-        if (phone || name) out.push({ name: name || "Radicale Contact", phone });
-      });
-      return out;
-    }
+    const cardDavUrlInput = document.getElementById("st-carddav-url");
+    const cardDavUserInput = document.getElementById("st-carddav-user");
+    const cardDavPasswordInput = document.getElementById("st-carddav-pass");
+    const cardDavStatus = document.getElementById("st-carddav-status");
+    const cardDavDisconnect = document.getElementById("st-carddav-disconnect-btn");
 
-    async function syncRadicaleContacts(targetNameId, targetPhoneId) {
-      if (!Array.isArray(state.radicaleContacts)) state.radicaleContacts = [];
-      const baseCalUrl = (state.radicale?.url || "").trim();
-      if (baseCalUrl) {
-        // Derive CardDAV contacts endpoint if possible or query via proxy
-        const contactsUrl = baseCalUrl.replace(/zuzu-orders\/?$/i, "contacts/");
-        try {
-          const reportXml = `<?xml version="1.0" encoding="utf-8" ?>
-<C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">
-  <D:prop><D:getetag /><C:address-data /></D:prop>
-</C:addressbook-query>`;
-          const res = await caldavRequest("REPORT", contactsUrl, reportXml, { "Depth": "1", "Content-Type": "application/xml; charset=utf-8" });
-          if (res.ok && res.text) {
-            const vcardBlocks = res.text.match(/BEGIN:VCARD[\s\S]*?END:VCARD/gi) || [];
-            const fetched = parseVcfMultiple(vcardBlocks.join("\\n"));
-            if (fetched.length) {
-              state.radicaleContacts = fetched;
-              saveState();
-              showToast(`Synced ${fetched.length} contact(s) from Radicale!`);
-            }
-          }
-        } catch (e) {}
-      }
-
-      // Open contact picker / .vcf uploader modal pre-filtered with Radicale contacts
-      const modal = document.getElementById("contact-picker-modal");
-      const list = document.getElementById("contact-saved-list");
-      const searchEl = document.getElementById("contact-search-input");
-      if (modal && list) {
-        if (searchEl) searchEl.value = "";
-        const allContacts = [...(state.radicaleContacts || [])];
-        const seen = new Set(allContacts.map((c) => `${c.name}|${c.phone}`));
-        (state.orders || []).forEach((o) => {
-          const key = `${o.name}|${o.phone}`;
-          if ((o.phone || o.name) && !seen.has(key)) {
-            seen.add(key);
-            allContacts.push({ name: o.name, phone: o.phone || "" });
-          }
-        });
-
-        list.innerHTML = allContacts.length
-          ? allContacts.map((c) => `
-            <button type="button" data-rad-pick-phone="${escapeHtml(c.phone)}" data-rad-pick-name="${escapeHtml(c.name)}" class="w-full text-left p-3 rounded-xl border border-stone-200 hover:bg-indigo-50 flex items-center justify-between gap-2">
-              <span class="font-semibold text-stone-800 truncate">${escapeHtml(c.name)}</span>
-              <span class="text-sm font-medium text-indigo-700 shrink-0">${escapeHtml(c.phone)}</span>
-            </button>
-          `).join("")
-          : '<p class="text-sm text-stone-400 text-center py-4">No Radicale contacts loaded yet. Tap "Import Phone Contact (.vcf file)" below to upload your synced contacts.</p>';
-
-        list.querySelectorAll("[data-rad-pick-phone]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const pInp = document.getElementById(targetPhoneId);
-            const nInp = document.getElementById(targetNameId);
-            if (pInp && btn.dataset.radPickPhone) pInp.value = btn.dataset.radPickPhone;
-            if (nInp && !nInp.value.trim() && btn.dataset.radPickName) nInp.value = btn.dataset.radPickName;
-            modal.classList.add("hidden");
-            showToast("Radicale contact selected!");
-          });
-        });
-
-        // Also support multi-contact .vcf upload
-        const vcfInp = document.getElementById("vcf-contact-input");
-        if (vcfInp) {
-          vcfInp.multiple = true;
-          vcfInp.onchange = (ev) => {
-            const files = Array.from(ev.target.files || []);
-            if (!files.length) return;
-            let added = 0;
-            files.forEach((file) => {
-              const reader = new FileReader();
-              reader.onload = () => {
-                const parsedList = parseVcfMultiple(String(reader.result || ""));
-                if (parsedList.length) {
-                  state.radicaleContacts = [...parsedList, ...(state.radicaleContacts || [])];
-                  added += parsedList.length;
-                  const first = parsedList[0];
-                  const pInp = document.getElementById(targetPhoneId);
-                  const nInp = document.getElementById(targetNameId);
-                  if (pInp && first.phone) pInp.value = first.phone;
-                  if (nInp && !nInp.value.trim() && first.name) nInp.value = first.name;
-                  saveState();
-                  showToast(`Uploaded ${added} Radicale contact(s)!`);
-                }
-              };
-              reader.readAsText(file);
-            });
-            ev.target.value = "";
-          };
+    async function loadCardDavSettings() {
+      cardDavPasswordInput.value = "";
+      cardDavStatus.textContent = "Loading CardDAV settings…";
+      try {
+        const response = await fetch("/api/carddav/config", { credentials: "same-origin", cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          cardDavStatus.textContent = cardDavErrorMessage(result.error);
+          return;
         }
-
-        modal.classList.remove("hidden");
+        cardDavUrlInput.value = result.url || "";
+        cardDavUserInput.value = result.username || "";
+        cardDavPasswordInput.placeholder = result.hasPassword ? "Blank keeps the saved password" : "";
+        cardDavDisconnect.classList.toggle("hidden", !result.url);
+        cardDavStatus.textContent = result.url ? "Address book saved." : "No address book configured.";
+      } catch {
+        cardDavStatus.textContent = cardDavErrorMessage();
       }
     }
 
-    document.getElementById("enq-radicale-contacts-btn")?.addEventListener("click", () => {
-      syncRadicaleContacts("enq-name", "enq-phone");
-    });
-    document.getElementById("order-radicale-contacts-btn")?.addEventListener("click", () => {
-      syncRadicaleContacts("order-name", "order-phone");
-    });
+    async function submitCardDavSettings(action, button) {
+      if (action !== "disconnect" && !cardDavUrlInput.reportValidity()) return;
+      button.disabled = true;
+      cardDavStatus.textContent = action === "test" ? "Testing Radicale CardDAV…" : "Saving CardDAV settings…";
+      try {
+        if (!_sessionCsrfToken) await refreshSessionMeta();
+        const payload = action === "disconnect" ? { disconnect: true } : {
+          url: cardDavUrlInput.value.trim(),
+          username: cardDavUserInput.value.trim(),
+          password: cardDavPasswordInput.value
+        };
+        const response = await fetch(action === "test" ? "/api/carddav/test" : "/api/carddav/config", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": _sessionCsrfToken },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          cardDavStatus.textContent = cardDavErrorMessage(result.error);
+          return;
+        }
+        if (action === "test") {
+          cardDavStatus.textContent = "Connected. Found " + result.phoneCount + " phone numbers.";
+        } else if (action === "disconnect") {
+          cardDavUrlInput.value = "";
+          cardDavUserInput.value = "";
+          cardDavPasswordInput.value = "";
+          cardDavPasswordInput.placeholder = "";
+          cardDavDisconnect.classList.add("hidden");
+          cardDavStatus.textContent = "Address book disconnected.";
+        } else {
+          cardDavPasswordInput.value = "";
+          cardDavPasswordInput.placeholder = result.hasPassword ? "Blank keeps the saved password" : "";
+          cardDavDisconnect.classList.remove("hidden");
+          cardDavStatus.textContent = "Address book saved.";
+        }
+      } catch {
+        cardDavStatus.textContent = cardDavErrorMessage();
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById("st-carddav-test-btn").addEventListener("click", (event) => void submitCardDavSettings("test", event.currentTarget));
+    document.getElementById("st-carddav-save-btn").addEventListener("click", (event) => void submitCardDavSettings("save", event.currentTarget));
+    cardDavDisconnect.addEventListener("click", (event) => void submitCardDavSettings("disconnect", event.currentTarget));
 
     function _safeRun(fn, label) {
       try { return fn(); } catch (err) { console.warn("Safe render skip [" + label + "]:", err); }
@@ -5525,6 +6004,7 @@
       _safeRun(renderStatements, "renderStatements");
       _safeRun(renderExpensesAndBookingProfit, "renderExpensesAndBookingProfit");
       _safeRun(renderSchedule, "renderSchedule");
+      _safeRun(renderStaff, "renderStaff");
       _safeRun(renderFreelancePayments, "renderFreelancePayments");
       _safeRun(renderInventoryAndVanity, "renderInventoryAndVanity");
       _safeRun(renderAnalyticsGraphs, "renderAnalyticsGraphs");
@@ -5797,7 +6277,7 @@
       ].filter(Boolean).join("\r\n");
     }
 
-    async function caldavRequest(method, targetUrl, body, extraHeaders) {
+    async function caldavRequest(method, targetUrl, body, extraHeaders, requireProxy = false) {
       if (!_sessionCsrfToken) await refreshSessionMeta();
       if (_serverAuthRequired && !_serverAuthenticated) throw new Error("Sign in to Zuzu before syncing Radicale.");
       const headers = { ...(extraHeaders || {}) };
@@ -5805,7 +6285,7 @@
       const proxyHeaders = { "Content-Type": "application/json" };
       if (_sessionCsrfToken) proxyHeaders["X-CSRF-Token"] = _sessionCsrfToken;
       const proxyRes = await fetch("/api/radicale-proxy", { method: "POST", credentials: "same-origin", headers: proxyHeaders, body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" }) });
-      if (proxyRes.status === 404) {
+      if (proxyRes.status === 404 && !requireProxy) {
         const res = await fetch(targetUrl, { method, headers, body });
         return { ok: res.ok, status: res.status, text: await res.text() };
       }
@@ -5932,13 +6412,13 @@
     function switchTab(tab) {
       const requested = String(tab || "calendar");
       const isEnquiryShortcut = (requested === "enquiry");
-      const targetView = isEnquiryShortcut ? "appt-reminder" : ((requested === "expense") ? "statements" : requested);
+      const targetView = isEnquiryShortcut ? "appt-reminder" : requested;
       if (targetView !== "enquiry-followup" && editingEnquiryId !== null) leaveEnquiryFollowUp();
       currentTab = targetView;
 
       const allTabs = [
         "calendar", "appt-reminder", "new-order", "enquiry-followup", "orders",
-        "billing", "statements", "staff", "schedule",
+        "billing", "statements", "expense", "staff", "schedule",
         "inventory", "campaigns", "customer-view"
       ];
       allTabs.forEach((t) => {
@@ -5965,7 +6445,7 @@
       document.querySelectorAll("nav button[id^='tab-']").forEach((b) => {
         b.className = "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors text-stone-600 hover:bg-rose-50 text-center";
       });
-      const activeBtn = document.getElementById("tab-" + targetView);
+      const activeBtn = document.getElementById(targetView === "expense" ? "tab-expense-nav" : "tab-" + targetView);
       if (activeBtn) {
         activeBtn.className = "px-3.5 py-3 rounded-xl text-sm sm:text-base font-semibold transition-colors bg-rose-500 text-white text-center";
       }
@@ -5975,9 +6455,6 @@
       }
       if (isEnquiryShortcut && enqPanel) {
         enqPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-      if (requested === "expense") {
-        document.getElementById("expense-profit-card")?.scrollIntoView({ behavior: "smooth" });
       }
     }
     window.switchTab = switchTab;
@@ -6765,11 +7242,14 @@
       const immLink = document.getElementById("st-open-immich-link");
       if (immInp) immInp.value = state.studio.immichUrl || "";
       loadImmichSettings();
+      void loadCardDavSettings();
       if (immLink) immLink.href = state.studio.immichUrl || "#";
       renderPackageSettings();
+      openExpenseCategorySettings();
       document.getElementById("studio-modal").classList.remove("hidden");
     });
     document.getElementById("close-studio-btn").addEventListener("click", () => {
+      cardDavPasswordInput.value = "";
       document.getElementById("studio-modal").classList.add("hidden");
     });
     document.getElementById("studio-form").addEventListener("submit", async (e) => {
@@ -6779,6 +7259,9 @@
         showToast("Keep at least one package name.");
         return;
       }
+      const savedExpenseCategories = readExpenseCategorySettings();
+      if (!savedExpenseCategories) return;
+      state.expenseCategories = savedExpenseCategories;
       const previousPackages = EXTRA_PACKAGE_OPTIONS;
       state.packageOptions = normalizePackageOptions(savedPackages);
       EXTRA_PACKAGE_OPTIONS = normalizePackageOptions(state.packageOptions);
@@ -6884,7 +7367,40 @@
       if (state.radicale.url) await twoWaySyncRadicale();
     });
 
-    document.getElementById("sync-radicale-btn").addEventListener("click", twoWaySyncRadicale);
+    document.getElementById("sync-radicale-btn").addEventListener("click", syncRadicaleCalendarAndTasks);
+
+    const radicaleTaskForm = document.getElementById("radicale-task-form");
+    const radicaleTaskUrl = document.getElementById("cal-task-url");
+    const radicaleTaskAlarm = document.getElementById("cal-task-alarm");
+
+    radicaleTaskForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        const raw = radicaleTaskUrl.value.trim();
+        state.radicaleTaskSettings = {
+          url: raw ? resolveRadicaleTaskCollection(raw) : "",
+          alarmMinutes: normalizeTaskAlarmMinutes(radicaleTaskAlarm.value)
+        };
+        await saveState();
+        showRadicaleTaskStatus("Task settings saved. Use Sync Now to update reminders already in Zuzu.");
+      } catch (error) {
+        showRadicaleTaskStatus("Task settings: " + error.message);
+      }
+    });
+
+    document.getElementById("cal-test-tasks-btn").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      showRadicaleTaskStatus("Checking the Radicale task list...");
+      try {
+        await checkRadicaleTaskCollection(resolveRadicaleTaskCollection(radicaleTaskUrl.value.trim()));
+        showRadicaleTaskStatus("Task list found. Enable this collection in DAVx⁵, then use Sync Now.");
+      } catch (error) {
+        showRadicaleTaskStatus("Task list test: " + error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
 
     // Strip Radicale password when exporting JSON backup so credentials never leak
     document.getElementById("export-btn").addEventListener("click", () => {
@@ -6932,11 +7448,16 @@
     }
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if (contactPicker.open) {
+          e.preventDefault();
+          contactPicker.close();
+          return;
+        }
         invoiceOpenRequest++;
         document.getElementById("invoice-modal")?.classList.add("hidden");
         document.getElementById("invoice-modal")?.style.setProperty("display", "none", "important");
         document.getElementById("studio-modal")?.classList.add("hidden");
-        document.getElementById("contact-picker-modal")?.classList.add("hidden");
+        cardDavPasswordInput.value = "";
       }
     });
 

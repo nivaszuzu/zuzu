@@ -9,6 +9,12 @@ import uuid
 
 SCHEMA_VERSION = 1
 
+FINANCE_ARRAY_SETTINGS = {
+    "expenses": "expenses",
+    "expenseCategories": "expense_categories",
+    "freelancers": "freelancers",
+}
+
 
 def now_ts() -> int:
     return int(time.time())
@@ -75,6 +81,14 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
     );
 
     CREATE TABLE IF NOT EXISTS immich_settings (id TEXT PRIMARY KEY CHECK(id='default'), api_key TEXT NOT NULL, updated_at INTEGER NOT NULL);
+
+    CREATE TABLE IF NOT EXISTS carddav_settings (
+        id TEXT PRIMARY KEY CHECK(id='default'),
+        url TEXT NOT NULL,
+        username TEXT NOT NULL DEFAULT '',
+        password TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+    );
 
     CREATE TABLE IF NOT EXISTS studio_settings (
         id TEXT PRIMARY KEY,
@@ -304,6 +318,14 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
 
 def normalize_phone(phone: str) -> str:
     return "".join(ch for ch in str(phone or "") if ch.isdigit())
+
+
+def _load_json_object(value: str) -> dict:
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, backup_dir: str = "") -> dict:
@@ -597,28 +619,53 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                 ),
             )
 
+        # Store only the task collection and notification preference. The existing
+        # Radicale login is kept separately by the client.
+        task_settings = payload.get("radicaleTaskSettings")
+        if isinstance(task_settings, dict):
+            alarm_minutes = task_settings.get("alarmMinutes", 60)
+            if type(alarm_minutes) is not int or alarm_minutes not in {-1, 0, 5, 15, 30, 60, 120, 1440, 2880}:
+                alarm_minutes = 60
+            task_url = str(task_settings.get("url") or "").strip()
+            from urllib.parse import urlsplit
+            try:
+                parsed = urlsplit(task_url)
+                if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.query or parsed.fragment:
+                    task_url = ""
+            except ValueError:
+                task_url = ""
+            conn.execute(
+                """INSERT INTO application_settings (key, value_json, updated_at) VALUES ('radicale_task_settings', ?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
+                (json.dumps({"url": task_url, "alarmMinutes": alarm_minutes}), ts),
+            )
+
         # Appointments & reminders
         for ap in payload.get("appointments") or []:
             if not isinstance(ap, dict):
                 continue
             aid = str(ap.get("id") or uuid.uuid4())
+            ap_extra = {"closed": ap["closed"]} if isinstance(ap.get("closed"), bool) else {}
             conn.execute(
                 """INSERT INTO appointments (id, title, appt_date, appt_time, notes, extra_json, created_at)
-                   VALUES (?, ?, ?, ?, ?, '{}', ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(id) DO UPDATE SET
-                     title=excluded.title, appt_date=excluded.appt_date, appt_time=excluded.appt_time, notes=excluded.notes""",
-                (aid, str(ap.get("title") or ""), str(ap.get("date") or ""), str(ap.get("time") or ""), str(ap.get("notes") or ""), ts),
+                     title=excluded.title, appt_date=excluded.appt_date, appt_time=excluded.appt_time,
+                     notes=excluded.notes, extra_json=json_patch(appointments.extra_json, excluded.extra_json)""",
+                (aid, str(ap.get("title") or ""), str(ap.get("date") or ""), str(ap.get("time") or ""), str(ap.get("notes") or ""), json.dumps(ap_extra), ts),
             )
 
         for rm in payload.get("reminders") or []:
             if not isinstance(rm, dict):
                 continue
             rid = str(rm.get("id") or uuid.uuid4())
+            rm_extra = {"completedAt": str(rm["completedAt"] or "")} if "completedAt" in rm else {}
             conn.execute(
                 """INSERT INTO reminders (id, uid, summary, rem_date, rem_time, status, extra_json, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, '{}', ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(id) DO UPDATE SET
-                     summary=excluded.summary, rem_date=excluded.rem_date, rem_time=excluded.rem_time, status=excluded.status""",
+                     summary=excluded.summary, rem_date=excluded.rem_date, rem_time=excluded.rem_time,
+                     status=excluded.status, extra_json=json_patch(reminders.extra_json, excluded.extra_json)""",
                 (
                     rid,
                     str(rm.get("uid") or f"zuzu-rem-{rid}@zuzubeautystudio.local"),
@@ -626,6 +673,7 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                     str(rm.get("date") or ""),
                     str(rm.get("time") or ""),
                     str(rm.get("status") or "NEEDS-ACTION"),
+                    json.dumps(rm_extra),
                     ts,
                 ),
             )
@@ -653,6 +701,15 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                     ts,
                 ),
             )
+
+        for field, setting_key in FINANCE_ARRAY_SETTINGS.items():
+            value = payload.get(field)
+            if isinstance(value, list):
+                conn.execute(
+                    """INSERT INTO application_settings (key, value_json, updated_at) VALUES (?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
+                    (setting_key, json.dumps(value), ts),
+                )
 
     b_cnt = conn.execute("SELECT COUNT(*) AS c FROM bookings").fetchone()["c"]
     p_sum_paise = conn.execute("SELECT COALESCE(SUM(amount_paise), 0) AS s FROM payments").fetchone()["s"]
@@ -818,6 +875,7 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
             "date": a["appt_date"],
             "time": a["appt_time"],
             "notes": a["notes"],
+            "closed": _load_json_object(a["extra_json"]).get("closed") is True,
         }
         for a in conn.execute("SELECT * FROM appointments ORDER BY created_at DESC").fetchall()
     ]
@@ -830,6 +888,7 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
             "date": r["rem_date"],
             "time": r["rem_time"],
             "status": r["status"],
+            "completedAt": _load_json_object(r["extra_json"]).get("completedAt", ""),
         }
         for r in conn.execute("SELECT * FROM reminders ORDER BY created_at DESC").fetchall()
     ]
@@ -848,7 +907,7 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
         for c in conn.execute("SELECT * FROM campaigns ORDER BY created_at DESC").fetchall()
     ]
 
-    return {
+    result = {
         "studio": studio,
         "customFields": app_settings.get("custom_fields", []),
         "workflows": app_settings.get("workflows", {"n8nWebhookUrl": "", "autoFollowUp": True, "autoConfirm": True}),
@@ -861,10 +920,18 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
         "inventory": inventory,
         "vanityPacks": vanity_packs,
         "freelancePayments": freelance,
+        **{
+            field: app_settings[setting_key]
+            for field, setting_key in FINANCE_ARRAY_SETTINGS.items()
+            if isinstance(app_settings.get(setting_key), list)
+        },
         "appointments": appointments,
         "reminders": reminders,
         "campaigns": campaigns,
     }
+    if "radicale_task_settings" in app_settings:
+        result["radicaleTaskSettings"] = app_settings["radicale_task_settings"]
+    return result
 
 
 def _write_audit_log(conn: sqlite3.Connection, actor_user_id: str | None, action: str, resource_type: str, resource_id: str | None, detail: dict | None = None) -> None:
