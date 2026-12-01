@@ -978,8 +978,8 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 if path == "/api/data":
                     try:
                         parsed = json.loads(raw_body)
-                        import_v2_dataset_transactional(conn, parsed, backup_dir=BACKUP_DIR)
-                        self.send_json(200, {"status": "saved", "storage": "sqlite"})
+                        result = import_v2_dataset_transactional(conn, parsed, backup_dir=BACKUP_DIR)
+                        self.send_json(200, {"status": "saved", "storage": "sqlite", "invoiceNumbers": result["invoiceNumbers"]})
                     except ValueError as ve:
                         self.send_json(400, {"error": "invalid_payload", "detail": str(ve)})
                     except Exception as exc:

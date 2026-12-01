@@ -37,22 +37,40 @@
     input, select, textarea {
       font-size: 16px !important;
     }
+    @media screen {
+      #invoice-modal.hidden {
+        display: none;
+      }
+      #invoice-modal:not(.hidden) {
+        display: flex;
+      }
+    }
     @media print {
-      body * {
-        visibility: hidden;
+      body:has(> #invoice-modal:not(.hidden)) {
+        background: white;
+        padding: 0;
       }
-      #invoice-print-area, #invoice-print-area * {
-        visibility: visible;
+      body:has(> #invoice-modal:not(.hidden)) > :not(#invoice-modal) {
+        display: none !important;
       }
-      #invoice-print-area {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        padding: 24px;
+      #invoice-modal:not(.hidden) {
+        display: block;
+        position: static;
+        padding: 0;
         background: white;
       }
-      .no-print {
+      #invoice-modal > div {
+        width: auto;
+        max-width: none;
+        max-height: none;
+        overflow: visible;
+        border: 0;
+        box-shadow: none;
+      }
+      #inv-work-showcase {
+        break-before: page;
+      }
+      .no-print, .invoice-showcase-empty {
         display: none !important;
       }
     }
@@ -862,6 +880,7 @@
             <div>
               <label for="cal-url" class="block text-sm font-medium text-stone-600 mb-1">Radicale Calendar URL</label>
               <input id="cal-url" type="url" placeholder="https://cal.yourdomain.com/user/zuzu-orders/" class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5" />
+              <p class="mt-1 text-xs text-stone-500">Enter the collection URL, or enter the Radicale server URL and use Find Calendars.</p>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
@@ -876,9 +895,14 @@
             <div class="grid grid-cols-2 gap-2">
               <button type="submit" class="bg-stone-900 hover:bg-stone-800 text-white font-semibold text-sm py-3 rounded-xl">Save Settings</button>
               <button id="sync-radicale-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-3 rounded-xl">Sync 2-Way</button>
+              <button id="cal-discover-btn" type="button" class="col-span-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold text-sm py-3 rounded-xl">Find Calendars</button>
+            </div>
+            <div id="cal-discovered-field" class="hidden">
+              <label for="cal-discovered-list" class="block text-sm font-medium text-stone-600 mb-1">Choose a Radicale calendar</label>
+              <select id="cal-discovered-list" class="w-full rounded-xl border border-stone-200 px-3.5 py-2.5"></select>
             </div>
           </form>
-          <p id="radicale-status" class="text-sm text-stone-500 bg-stone-50 rounded-xl p-3 border border-stone-100 break-words">
+          <p id="radicale-status" role="status" aria-live="polite" class="text-sm text-stone-500 bg-stone-50 rounded-xl p-3 border border-stone-100 break-words">
             Not synced yet. Save your Radicale URL when deployed on TrueNAS.
           </p>
         </div>
@@ -1275,7 +1299,7 @@
         <p class="text-xs text-center text-stone-400 pt-2">Thank you for choosing Zuzu Beauty Studio!</p>
 
         <!-- Page 2: Bridal Work Showcase Photos -->
-        <div class="pt-6 mt-6 border-t-2 border-dashed border-rose-200 space-y-3" style="break-before: page; page-break-before: always;">
+        <div id="inv-work-showcase" class="invoice-showcase-empty pt-6 mt-6 border-t-2 border-dashed border-rose-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p class="text-xs font-bold uppercase tracking-wider text-rose-600">Page 2 · Bridal Look Showcase</p>
@@ -1774,6 +1798,13 @@
           body: JSON.stringify(state)
         });
         if (res.ok) {
+          const assignments = (await res.json().catch(() => null))?.invoiceNumbers;
+          if (assignments && Object.keys(assignments).length) {
+            for (const order of state.orders) {
+              if (Object.hasOwn(assignments, order.id)) Object.assign(order, assignments[order.id]);
+            }
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          }
           setSyncBadge("● Saved", "ok");
         } else {
           setSyncBadge("● Local saved · Server sync pending", "offline");
@@ -3472,48 +3503,11 @@
     }
 
     function resolveRadicaleTaskCollection(taskUrl = state.radicaleTaskSettings?.url) {
-      const raw = normalizeRadicaleUrl(taskUrl || state.radicale?.url);
-      if (!raw) return "";
-      const url = new URL(raw);
-      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-        throw new Error("Enter a CalDAV collection URL without a login, query, or fragment.");
-      }
-      return url.toString().replace(/\/+$/, "");
-    }
-
-    function describeTaskHttpError(status) {
-      const explanations = {
-        401: "Check the Radicale username and password.",
-        403: "Check write access and that the collection supports tasks (VTODO).",
-        404: "Use the exact Radicale task collection URL.",
-        405: "Use the CalDAV task collection URL, not the web interface.",
-        409: "Radicale reported a resource conflict in the task list.",
-        502: "Zuzu could not connect to Radicale."
-      };
-      return `HTTP ${status}. ${explanations[status] || "Check the Radicale Tasks URL and permissions."}`;
+      return normalizeRadicaleUrl(taskUrl || state.radicale?.url);
     }
 
     async function checkRadicaleTaskCollection(collection) {
-      if (!collection) throw new Error("Add a Radicale Tasks URL in Settings → Radicale Sync.");
-      const request = `<?xml version="1.0" encoding="utf-8"?>
-<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
-  <D:prop><D:resourcetype/><C:supported-calendar-component-set/></D:prop>
-</D:propfind>`;
-      const result = await caldavRequest("PROPFIND", collection + "/", request, {
-        "Depth": "0", "Content-Type": "application/xml; charset=utf-8"
-      }, true);
-      if (!result.ok) throw new Error(describeTaskHttpError(result.status));
-      const xml = new DOMParser().parseFromString(result.text, "application/xml");
-      const caldav = "urn:ietf:params:xml:ns:caldav";
-      if (xml.getElementsByTagName("parsererror").length || !xml.getElementsByTagNameNS(caldav, "calendar").length) {
-        throw new Error("This URL does not point to a CalDAV collection.");
-      }
-      const types = xml.getElementsByTagNameNS(caldav, "supported-calendar-component-set");
-      if (types.length && !Array.from(types[0].getElementsByTagNameNS(caldav, "comp")).some(
-        (component) => component.getAttribute("name")?.toUpperCase() === "VTODO"
-      )) {
-        throw new Error("This collection does not accept tasks (VTODO). Enter the URL of a Radicale task collection.");
-      }
+      return await checkRadicaleCollection(collection, "VTODO", true);
     }
 
     function showRadicaleTaskStatus(message) {
@@ -3523,30 +3517,29 @@
 
     const queuedTaskWrites = new Map();
 
-    function pushTaskToRadicale(task, collection = null, report = true) {
+    async function pushTaskToRadicale(task, collection = null, report = true) {
       let target;
       let body;
       try {
-        collection ??= resolveRadicaleTaskCollection();
-        if (!collection) throw new Error("Add a Radicale Tasks URL in Settings → Radicale Sync.");
         if (!task.uid) throw new Error("This saved reminder has no task ID.");
+        collection ??= (await checkRadicaleTaskCollection(resolveRadicaleTaskCollection())).url;
         target = `${collection}/${encodeURIComponent(task.uid)}.ics`;
         body = buildTodoICS(task);
       } catch (error) {
         const message = error.message;
         if (report) showRadicaleTaskStatus("Reminder saved locally. " + message);
-        return Promise.resolve({ ok: false, message });
+        return { ok: false, message: "Tasks: " + message };
       }
       const previous = queuedTaskWrites.get(target) || Promise.resolve();
       const pending = previous.then(async () => {
         try {
           const result = await caldavRequest("PUT", target, body, {
             "Content-Type": "text/calendar; charset=utf-8"
-          }, true);
-          if (!result.ok) throw new Error(describeTaskHttpError(result.status));
+          });
+          if (!result.ok) throw new Error(describeRadicaleHttpError(result, "VTODO", "write"));
           return { ok: true, message: "Reminder sent to Radicale." };
         } catch (error) {
-          return { ok: false, message: error.message };
+          return { ok: false, message: "Tasks: " + error.message };
         }
       });
       queuedTaskWrites.set(target, pending);
@@ -3559,9 +3552,7 @@
       });
     }
 
-    async function pushAppointmentToRadicale(appointment) {
-      const baseUrl = normalizeRadicaleUrl(state.radicale?.url);
-      if (!baseUrl) return { ok: false, message: "Add the Radicale Calendar URL to sync the appointment." };
+    async function pushAppointmentToRadicale(appointment, collection = null) {
       const item = {
         id: appointment.id,
         name: appointment.title + " (Appointment)",
@@ -3569,14 +3560,15 @@
         packagePrice: 0
       };
       try {
+        collection ??= (await checkRadicaleCollection(state.radicale?.url, "VEVENT", true)).url;
         const calendarItem = buildEventICS(item, { ...appointment, location: appointment.notes }, 0);
-        const result = await caldavRequest("PUT", `${baseUrl}/zuzu-${encodeURIComponent(appointment.id)}.ics`, calendarItem, {
+        const result = await caldavRequest("PUT", `${collection}/zuzu-${encodeURIComponent(appointment.id)}.ics`, calendarItem, {
           "Content-Type": "text/calendar; charset=utf-8"
         });
-        if (!result.ok) throw new Error(`Calendar HTTP ${result.status}.`);
+        if (!result.ok) throw new Error(describeRadicaleHttpError(result, "VEVENT", "write"));
         return { ok: true, message: "Appointment sent to Radicale." };
       } catch (error) {
-        return { ok: false, message: error.message };
+        return { ok: false, message: "Calendar: " + error.message };
       }
     }
 
@@ -3618,8 +3610,7 @@
     async function syncRadicaleTasks() {
       const reminders = state.reminders || [];
       if (!reminders.length) return "No saved reminders to send to Radicale.";
-      const collection = resolveRadicaleTaskCollection();
-      await checkRadicaleTaskCollection(collection);
+      const { url: collection } = await checkRadicaleTaskCollection(resolveRadicaleTaskCollection());
       let failed = 0;
       let firstError = "";
       for (const reminder of reminders) {
@@ -3640,8 +3631,11 @@
       buttons.forEach((button) => { button.disabled = true; });
       showRadicaleTaskStatus("Checking the Radicale task list...");
       try {
-        if (state.radicale?.url) await twoWaySyncRadicale();
-        showRadicaleTaskStatus(await syncRadicaleTasks());
+        const calendar = state.radicale?.url ? await twoWaySyncRadicale() : null;
+        let tasks;
+        try { tasks = await syncRadicaleTasks(); }
+        catch (error) { tasks = "Tasks: " + error.message; }
+        showRadicaleTaskStatus([calendar?.error && "Calendar: " + calendar.error, calendar?.appointments, tasks].filter(Boolean).join(" "));
       } catch (error) {
         showRadicaleTaskStatus("Task sync: " + error.message);
       } finally {
@@ -6013,17 +6007,24 @@
     }
 
 
+    function getInvoiceWorkPhotos(order) {
+      return (Array.isArray(order.workPhotos) ? order.workPhotos : [])
+        .map((photo, index) => ({ photo, index }))
+        .filter(({ photo }) => isSafeImageDataUrl(photo?.url));
+    }
+
     function renderInvoiceWorkPhotos(order) {
       const grid = document.getElementById("inv-work-photos-grid");
       if (!grid || !order) return;
-      if (!Array.isArray(order.workPhotos)) order.workPhotos = [];
-      if (order.workPhotos.length === 0) {
+      const photos = getInvoiceWorkPhotos(order);
+      document.getElementById("inv-work-showcase").classList.toggle("invoice-showcase-empty", photos.length === 0);
+      if (photos.length === 0) {
         grid.innerHTML = '<p class="text-sm text-stone-400 col-span-full py-2">No bridal work photos added yet. Tap <strong>+ Add Bridal Work Photo(s)</strong> above.</p>';
         return;
       }
-      grid.innerHTML = order.workPhotos.map((wp, idx) => `
+      grid.innerHTML = photos.map(({ photo: wp, index: idx }) => `
         <div class="p-2.5 rounded-xl border border-rose-100 bg-rose-50/30 space-y-2">
-          <img src="${wp.url}" alt="Bridal work ${idx + 1}" class="w-full h-48 object-cover rounded-lg border border-stone-200" />
+          <img src="${escapeHtml(wp.url)}" alt="Bridal work ${idx + 1}" class="w-full h-48 object-cover rounded-lg border border-stone-200" />
           <div class="flex items-center justify-between gap-2">
             <input type="text" data-wp-cap="${idx}" value="${escapeHtml(wp.caption || "")}" placeholder="Look / event caption..." class="flex-1 min-w-0 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs" />
             <button type="button" data-wp-del="${idx}" class="no-print text-xs font-semibold text-red-600 px-2 py-1">×</button>
@@ -6065,6 +6066,16 @@
       e.target.value = "";
     });
 
+    function getInvoiceNumber(order) {
+      return order.invoiceNumber || (order.invoiceYear ? "" : `INV-${order.id}`);
+    }
+
+    function hasInvoiceNumber(order) {
+      if (getInvoiceNumber(order)) return true;
+      showToast("Sync this booking to assign its invoice number.");
+      return false;
+    }
+
     function getInvoiceTotals(order) {
       const totals = getOrderTotals(order);
       const gst = getGstBreakdown(order, totals.total);
@@ -6073,7 +6084,8 @@
 
     function getInvoicePaymentMarkup(order, balance, upiId) {
       const studio = state.studio;
-      const uri = buildUpiPaymentUri(upiId, studio.name, order.id, balance);
+      const invoiceNumber = getInvoiceNumber(order);
+      const uri = buildUpiPaymentUri(invoiceNumber ? upiId : "", studio.name, invoiceNumber, balance);
       const qrImage = isSafeImageDataUrl(studio.qrCode)
         ? `<img src="${escapeHtml(studio.qrCode)}" alt="Studio UPI payment QR" width="128" height="128" class="shrink-0 rounded-lg border border-stone-200 bg-white object-contain p-1">`
         : "";
@@ -6134,7 +6146,7 @@
       const payLines = (order.payments || []).map((p) => `- ${p.party}: ${formatINR(p.amount)} (${p.mode})`).join("\n");
       return [
         `*${state.studio.name}*`,
-        `Invoice #INV-${order.id}`,
+        `Invoice #${getInvoiceNumber(order)}`,
         `Client: ${order.name}`,
         evText ? `Schedule:\n${evText}` : "",
         `Package: ${order.packageName || "Makeup"} — ${formatINR(gst.grandTotal)}`,
@@ -6146,7 +6158,7 @@
     }
 
     function sendInvoiceToWhatsApp(order) {
-      if (!order) return;
+      if (!order || !hasInvoiceNumber(order)) return;
       const msg = encodeURIComponent(buildInvoiceText(order));
       let digits = String(order.phone || "").replace(/\D/g, "");
       if (digits.length === 10) digits = "91" + digits;
@@ -6157,7 +6169,7 @@
     function buildCustomerInvoiceDocument(order, upiId) {
       const { studio } = state;
       const { gst, paid, balance } = getInvoiceTotals(order);
-      const invoiceNumber = `INV-${order.id}`;
+      const invoiceNumber = getInvoiceNumber(order);
       const gstin = (order.gstin || studio.gstin || "").trim();
       const eventRows = getOrderEvents(order).map((event, index) => {
         const details = [event.date, event.time, event.location].filter(Boolean).join(" · ");
@@ -6167,7 +6179,7 @@
         const details = [payment.party, payment.mode, payment.date].filter(Boolean).join(" · ");
         return `<li>${escapeHtml(details)} — ${formatINR(payment.amount)}</li>`;
       }).join("");
-      const workPhotos = (order.workPhotos || []).filter((photo) => isSafeImageDataUrl(photo.url)).map((photo) => `
+      const workPhotos = getInvoiceWorkPhotos(order).map(({ photo }) => `
         <figure><img src="${escapeHtml(photo.url)}" alt="Bridal work photo">${photo.caption ? `<figcaption>${escapeHtml(photo.caption)}</figcaption>` : ""}</figure>`).join("");
 
       return `<!doctype html>
@@ -6239,60 +6251,196 @@
 
     document.getElementById("download-customer-invoice-btn").addEventListener("click", async () => {
       const order = state.orders.find((item) => item.id === state.activeOrderId);
-      if (!order) return;
+      if (!order || !hasInvoiceNumber(order)) return;
       const upiId = await resolveInvoiceUpiId(state.studio);
       const file = new Blob([buildCustomerInvoiceDocument(order, upiId)], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `Zuzu-INV-${order.id}.html`;
+      link.download = `Zuzu-${getInvoiceNumber(order)}.html`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     });
 
     function buildEventICS(order, ev, idx) {
-      const dateCompact = (ev.date || addDaysISO(0)).replace(/-/g, "");
+      const date = ev.date || addDaysISO(0);
+      const compact = (value) => value.slice(0, 19).replace(/[-:]/g, "");
+      const dateCompact = date.replace(/-/g, "");
       const uid = `zuzu-order-${order.id}-day-${idx + 1}@zuzubeautystudio.local`;
-      const stamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-      let dtStart = `DTSTART;VALUE=DATE:${dateCompact}`;
-      let dtEnd;
-      if (ev.time) {
-        const tCompact = ev.time.replace(":", "") + "00";
-        dtStart = `DTSTART:${dateCompact}T${tCompact}`;
-        const hr = String(Math.min(23, Number(ev.time.split(":")[0]) + 2)).padStart(2, "0");
-        const min = ev.time.split(":")[1] || "00";
-        dtEnd = `DTEND:${dateCompact}T${hr}${min}00`;
-      } else {
-        const nextDateObj = new Date((ev.date || addDaysISO(0)) + "T00:00:00");
-        nextDateObj.setDate(nextDateObj.getDate() + 1);
-        dtEnd = `DTEND;VALUE=DATE:${nextDateObj.toISOString().split("T")[0].replace(/-/g, "")}`;
-      }
+      const timed = /^([01]\d|2[0-3]):[0-5]\d$/.test(ev.time || "");
+      const start = `${date}T${timed ? ev.time : "00:00"}:00`;
+      // Calculate on the wall clock so the floating time and all-day date stay in the selected local day.
+      const end = new Date(Date.parse(start + "Z") + (timed ? 2 : 24) * 3600000).toISOString();
       return [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Zuzu Beauty Studio//EN", "BEGIN:VEVENT",
-        `UID:${uid}`, `DTSTAMP:${stamp}`, dtStart, dtEnd,
-        `SUMMARY:Zuzu Order - ${order.name} (Day ${idx + 1})`,
-        ev.location ? `LOCATION:${ev.location}` : "",
-        `DESCRIPTION:${order.packageName || "Makeup Booking"} (${formatINR(order.packagePrice || 0)})`,
+        `UID:${escapeICalendarText(uid)}`, `DTSTAMP:${formatICalendarUTC(new Date())}`,
+        timed ? `DTSTART:${compact(start)}` : `DTSTART;VALUE=DATE:${dateCompact}`,
+        timed ? `DTEND:${compact(end)}` : `DTEND;VALUE=DATE:${compact(end).slice(0, 8)}`,
+        `SUMMARY:${escapeICalendarText(`Zuzu Order - ${order.name} (Day ${idx + 1})`)}`,
+        ev.location ? `LOCATION:${escapeICalendarText(ev.location)}` : "",
+        `DESCRIPTION:${escapeICalendarText(`${order.packageName || "Makeup Booking"} (${formatINR(order.packagePrice || 0)})`)}`,
         "TRANSP:OPAQUE", "STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR"
-      ].filter(Boolean).join("\r\n");
+      ].filter(Boolean).map(foldICalendarLine).join("\r\n") + "\r\n";
     }
 
-    async function caldavRequest(method, targetUrl, body, extraHeaders, requireProxy = false) {
+    async function caldavRequest(method, targetUrl, body, extraHeaders, credentials = state.radicale) {
       if (!_sessionCsrfToken) await refreshSessionMeta();
       if (_serverAuthRequired && !_serverAuthenticated) throw new Error("Sign in to Zuzu before syncing Radicale.");
       const headers = { ...(extraHeaders || {}) };
-      if (state.radicale.username) headers["Authorization"] = "Basic " + btoa(`${state.radicale.username}:${state.radicale.password || ""}`);
+      if (credentials.username) {
+        const bytes = new TextEncoder().encode(`${credentials.username}:${credentials.password || ""}`);
+        headers.Authorization = "Basic " + btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+      }
       const proxyHeaders = { "Content-Type": "application/json" };
       if (_sessionCsrfToken) proxyHeaders["X-CSRF-Token"] = _sessionCsrfToken;
       const proxyRes = await fetch("/api/radicale-proxy", { method: "POST", credentials: "same-origin", headers: proxyHeaders, body: JSON.stringify({ method, url: targetUrl, headers, body: body || "" }) });
-      if (proxyRes.status === 404 && !requireProxy) {
-        const res = await fetch(targetUrl, { method, headers, body });
-        return { ok: res.ok, status: res.status, text: await res.text() };
-      }
       let data = {};
       try { data = await proxyRes.json(); } catch (e) {}
       if (!proxyRes.ok || !data || typeof data.status !== "number") throw new Error(data.detail || data.error || `HTTP ${proxyRes.status}`);
       return { ok: data.status >= 200 && data.status < 300, status: data.status, text: data.body || "" };
+    }
+
+    const DAV = "DAV:";
+    const CALDAV = "urn:ietf:params:xml:ns:caldav";
+    const davXmlHeaders = { "Content-Type": "application/xml; charset=utf-8" };
+    const davChild = (node, namespace, name) => Array.from(node?.children || [])
+      .find((child) => child.namespaceURI === namespace && child.localName === name);
+
+    function normalizeRadicaleUrl(raw) {
+      if (!raw?.trim()) return "";
+      let url;
+      try { url = new URL(raw.trim()); }
+      catch { throw new Error("Enter a complete Radicale URL starting with http:// or https://."); }
+      const web = url.pathname.match(/^(.*)\/\.web(?:\/(.*))?$/);
+      if (web) {
+        const route = url.hash.match(/^#\/(?!\/)([^?#]*)$/)?.[1];
+        url.pathname = `${web[1]}/${route || web[2] || ""}`;
+        url.hash = "";
+      }
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+        throw new Error("Use a Radicale server or collection URL without a login, query, or fragment.");
+      }
+      return url.href.replace(/\/+$/, "");
+    }
+
+    function resolveRadicaleHref(href, base) {
+      if (!href) return "";
+      let url;
+      try { url = new URL(href, base + "/"); } catch { return ""; }
+      if (url.origin !== new URL(base).origin || url.username || url.password || url.search || url.hash) return "";
+      return url.href.replace(/\/+$/, "");
+    }
+
+    function describeRadicaleHttpError(result, component, action) {
+      const { status, text } = result;
+      const name = component === "VTODO" ? "task list" : "calendar";
+      const prefix = `HTTP ${status}. `;
+      if (status === 401) return prefix + "Check the Radicale username and password.";
+      if (status === 403) {
+        if (text.includes("supported-calendar-component")) return prefix + `This collection does not accept ${component || "the selected calendar item"}.`;
+        return prefix + (action === "write" ? `Radicale denied writes to this ${name}. Use its owner login or give that user write access.` : "Radicale denied access. Check that this login can open the collection.");
+      }
+      if (status === 404 || status === 405 || (status >= 300 && status < 400)) {
+        return prefix + `Radicale could not open this ${name} URL. Use Find Calendars to select the exact collection.`;
+      }
+      if (status === 502) return prefix + "Zuzu could not connect to Radicale. Check that the server and port are reachable from TrueNAS.";
+      return prefix + `Radicale could not ${action === "write" ? "save to" : "read"} this ${name}.`;
+    }
+
+    function readDavResponses(result) {
+      const xml = new DOMParser().parseFromString(result.text, "application/xml");
+      const root = xml.documentElement;
+      if (result.status !== 207 || root?.namespaceURI !== DAV || root.localName !== "multistatus") {
+        throw new Error("Radicale did not return a CalDAV collection response. Check the URL or use Find Calendars.");
+      }
+      return Array.from(root.children).filter((node) => node.namespaceURI === DAV && node.localName === "response").map((response) => {
+        const props = Array.from(response.children)
+          .filter((node) => node.namespaceURI === DAV && node.localName === "propstat" && /\s2\d\d(?:\s|$)/.test(davChild(node, DAV, "status")?.textContent || ""))
+          .map((node) => davChild(node, DAV, "prop"));
+        return {
+          href: davChild(response, DAV, "href")?.textContent.trim(),
+          prop: (ns, name) => props.map((node) => davChild(node, ns, name)).find(Boolean),
+          incomplete: Boolean(davChild(response, DAV, "status") && !/\s2\d\d(?:\s|$)/.test(davChild(response, DAV, "status").textContent))
+        };
+      });
+    }
+
+    async function radicaleProperties(url, depth, component, credentials) {
+      const request = `<D:propfind xmlns:D="DAV:" xmlns:C="${CALDAV}"><D:prop>
+  <D:resourcetype/><D:displayname/><D:current-user-principal/><D:current-user-privilege-set/>
+  <C:calendar-home-set/><C:supported-calendar-component-set/>
+</D:prop></D:propfind>`;
+      const result = await caldavRequest("PROPFIND", url + "/", request, { ...davXmlHeaders, Depth: depth }, credentials);
+      if (!result.ok) throw new Error(describeRadicaleHttpError(result, component, "read"));
+      return readDavResponses(result);
+    }
+
+    function radicaleCollection(response, base) {
+      const { prop } = response;
+      const url = resolveRadicaleHref(response.href, base);
+      if (!url || !davChild(prop(DAV, "resourcetype"), CALDAV, "calendar")) return null;
+      const components = prop(CALDAV, "supported-calendar-component-set");
+      const privileges = prop(DAV, "current-user-privilege-set");
+      const write = privileges ? ["all", "write", "bind", "write-content"].some((name) => privileges.getElementsByTagNameNS(DAV, name).length > 0) : null;
+      return {
+        url, write,
+        name: prop(DAV, "displayname")?.textContent.trim() || url,
+        components: components ? Array.from(components.getElementsByTagNameNS(CALDAV, "comp"), (node) => node.getAttribute("name")?.toUpperCase()) : null
+      };
+    }
+
+    async function checkRadicaleCollection(input, component, requireWrite = false) {
+      const url = normalizeRadicaleUrl(input);
+      if (!url) throw new Error("Enter a Radicale collection URL in Schedule & Sync.");
+      const [response] = await radicaleProperties(url, "0", component);
+      const collection = response && radicaleCollection(response, url);
+      if (!collection) throw new Error("This URL is not a CalDAV collection. Use Find Calendars to pick one.");
+      if (collection.components && !collection.components.includes(component)) {
+        throw new Error(`This collection does not accept ${component === "VTODO" ? "tasks (VTODO)" : "calendar events (VEVENT)"}. Choose a collection that supports them.`);
+      }
+      if (requireWrite && collection.write === false) {
+        throw new Error("This Radicale collection is read-only for the saved login. Use its owner login or give that user write access.");
+      }
+      return collection;
+    }
+
+    async function findRadicaleCalendars(input, credentials) {
+      const url = normalizeRadicaleUrl(input);
+      if (!url) throw new Error("Enter your Radicale server URL first.");
+      const found = new Map();
+      const homes = new Set();
+      const principals = new Set();
+      let lastError;
+      const inspect = (rows, base) => {
+        for (const response of rows) {
+          const collection = radicaleCollection(response, base);
+          if (collection) found.set(collection.url, collection);
+          for (const [ns, propName, results] of [[CALDAV, "calendar-home-set", homes], [DAV, "current-user-principal", principals]]) {
+            const href = davChild(response.prop(ns, propName), DAV, "href")?.textContent.trim();
+            const target = resolveRadicaleHref(href, base);
+            if (target) results.add(target);
+          }
+        }
+      };
+      const scan = async (target, depth) => {
+        try { inspect(await radicaleProperties(target, depth, "VEVENT", credentials), target); }
+        catch (error) { lastError = error; }
+      };
+      const origin = new URL(url).origin;
+      await scan(url, "0");
+      if (!homes.size && url !== origin) await scan(origin, "0");
+      for (const principal of Array.from(principals).slice(0, 2)) {
+        if (!homes.size && principal !== url && principal !== origin) await scan(principal, "0");
+        homes.add(principal);
+      }
+      const parent = new URL(".", url).href.replace(/\/+$/, "");
+      homes.add(parent);
+      if (credentials.username && /^[^/\\]+$/.test(credentials.username)) homes.add(`${origin}/${encodeURIComponent(credentials.username)}`);
+      if (!found.has(url)) homes.add(url);
+      for (const home of Array.from(homes).slice(0, 5)) await scan(home, "1");
+      const calendars = Array.from(found.values()).filter((collection) => !collection.components || collection.components.includes("VEVENT"));
+      if (!calendars.length) throw lastError || new Error("No event calendars were found for this login.");
+      return calendars.sort((a, b) => a.name.localeCompare(b.name));
     }
 
     async function pushOrderToRadicale(order) {
@@ -6302,46 +6450,36 @@
       saveState();
       renderAll();
 
-      const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-      if (!baseUrl) { showToast("Date(s) blocked locally. Add Radicale URL in Sync tab."); return; }
       try {
+        const { url: baseUrl } = await checkRadicaleCollection(state.radicale.url, "VEVENT", true);
         for (let i = 0; i < evs.length; i++) {
-          const targetUrl = baseUrl.replace(/\/+$/, "") + `/zuzu-order-${order.id}-day-${i + 1}.ics`;
+          const targetUrl = baseUrl + `/zuzu-order-${encodeURIComponent(order.id)}-day-${i + 1}.ics`;
           const res = await caldavRequest("PUT", targetUrl, buildEventICS(order, evs[i], i), { "Content-Type": "text/calendar; charset=utf-8" });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) throw new Error(describeRadicaleHttpError(res, "VEVENT", "write"));
         }
         order.syncedToRadicale = true;
         saveState();
         renderAll();
         showToast(`Blocked ${evs.length} event day(s) in Radicale!`);
       } catch (err) {
-        showToast(`Saved locally. Radicale unreachable (${err.message}).`);
+        showToast(`Dates blocked locally. ${err.message}`);
       }
     }
 
     async function deleteOrderFromRadicale(order) {
-      const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-      if (!baseUrl || !order.syncedToRadicale) return;
-      const evs = getOrderEvents(order);
-      for (let i = 0; i < Math.max(1, evs.length); i++) {
-        const targetUrl = baseUrl.replace(/\/+$/, "") + `/zuzu-order-${order.id}-day-${i + 1}.ics`;
-        try { await caldavRequest("DELETE", targetUrl, "", {}); } catch (e) {}
-      }
-    }
-
-    function normalizeRadicaleUrl(raw) {
-      let u = (raw || "").trim().replace("/.web/", "/").replace(/\/+$/, "");
-      return u;
+      if (!state.radicale.url || !order.syncedToRadicale) return;
+      try {
+        const { url: baseUrl } = await checkRadicaleCollection(state.radicale.url, "VEVENT", true);
+        const evs = getOrderEvents(order);
+        for (let i = 0; i < Math.max(1, evs.length); i++) {
+          const targetUrl = baseUrl + `/zuzu-order-${encodeURIComponent(order.id)}-day-${i + 1}.ics`;
+          await caldavRequest("DELETE", targetUrl, "", {});
+        }
+      } catch (error) { showToast(error.message); }
     }
 
     async function twoWaySyncRadicale() {
       const statusEl = document.getElementById("radicale-status");
-      const baseUrl = normalizeRadicaleUrl(state.radicale.url);
-      if (!baseUrl) {
-        statusEl.textContent = "Enter your Radicale Calendar URL first.";
-        showToast("Enter your Radicale Calendar URL in Radicale Sync tab.");
-        return;
-      }
       statusEl.textContent = "Running 2-way sync with Radicale...";
 
       const reportBody = `<?xml version="1.0" encoding="utf-8" ?>
@@ -6351,27 +6489,34 @@
 </C:calendar-query>`;
 
       try {
-        const res = await caldavRequest("REPORT", baseUrl + "/", reportBody, { "Depth": "1", "Content-Type": "application/xml; charset=utf-8" });
-        if (!res.ok) {
-          const detail = (res.text || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
-          throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
-        }
+        const collection = await checkRadicaleCollection(state.radicale.url, "VEVENT");
+        const baseUrl = collection.url;
+        const res = await caldavRequest("REPORT", baseUrl + "/", reportBody, { ...davXmlHeaders, Depth: "1" });
+        if (!res.ok) throw new Error(describeRadicaleHttpError(res, "VEVENT", "read"));
 
         const remoteUIDs = new Set();
         const externalEvents = [];
-        const matches = res.text.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) || [];
+        const appointments = state.appointments || [];
+        const matches = readDavResponses(res).flatMap((response) => {
+          const data = response.prop(CALDAV, "calendar-data")?.textContent;
+          const events = data?.replace(/\r?\n[ \t]/g, "").match(/^BEGIN:VEVENT\r?$[\s\S]*?^END:VEVENT\r?$/gm);
+          if (response.incomplete || !events?.length) throw new Error("Radicale returned an incomplete calendar report. Local dates are still blocked.");
+          return events;
+        });
         matches.forEach((block) => {
-          const uidMatch = block.match(/UID:(.*)/);
-          const sumMatch = block.match(/SUMMARY[^:]*:(.*)/);
-          const dtMatch = block.match(/DTSTART[^:]*:(\d{8})/);
+          const uidMatch = block.match(/^UID:(.*)/m);
+          const sumMatch = block.match(/^SUMMARY[^:]*:(.*)/m);
+          const dtMatch = block.match(/^DTSTART[^:]*:(\d{8})/m);
           const uid = uidMatch ? uidMatch[1].trim() : "";
-          if (uid) remoteUIDs.add(uid);
+          if (!uid) throw new Error("A Radicale event has no UID. Local dates are still blocked.");
+          remoteUIDs.add(uid);
           if (dtMatch && !uid.startsWith("zuzu-order-")) {
             const raw = dtMatch[1];
             externalEvents.push({ summary: sumMatch ? sumMatch[1].trim() : "Radicale Event", date: `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` });
           }
         });
 
+        const sameCalendar = state.radicale.syncedCollection === baseUrl;
         let unblockedCount = 0;
         state.orders.forEach((o) => {
           const evs = getOrderEvents(o);
@@ -6379,33 +6524,53 @@
             remoteUIDs.has(`zuzu-order-${o.id}-day-${idx + 1}@zuzubeautystudio.local`) ||
             remoteUIDs.has(`zuzu-order-${o.id}@zuzubeautystudio.local`)
           );
-          if (o.syncedToRadicale && !anyStillRemote) { o.blocked = false; o.syncedToRadicale = false; unblockedCount++; }
+          if (!o.syncedToRadicale || anyStillRemote) return;
+          o.syncedToRadicale = false;
+          if (sameCalendar) { o.blocked = false; unblockedCount++; }
         });
+        state.radicale.syncedCollection = baseUrl;
 
         let pushedCount = 0;
-        for (const o of state.orders) {
-          if (o.blocked && !o.syncedToRadicale) {
+        let appointmentCount = 0;
+        let writeError = "";
+        const pendingAppointments = appointments.filter((item) => !remoteUIDs.has(`zuzu-order-${item.id}-day-1@zuzubeautystudio.local`));
+        const pendingOrders = state.orders.filter((o) => o.blocked && !o.syncedToRadicale);
+        if ((pendingAppointments.length || pendingOrders.length) && collection.write === false) {
+          writeError = "This Radicale collection is read-only for the saved login. Use its owner login or give that user write access.";
+        }
+        if (collection.write !== false) {
+          for (const o of pendingOrders) {
             const evs = getOrderEvents(o).filter((e) => e.date);
             if (evs.length > 0) {
               let okAll = true;
               for (let i = 0; i < evs.length; i++) {
-                const targetUrl = baseUrl.replace(/\/+$/, "") + `/zuzu-order-${o.id}-day-${i + 1}.ics`;
-                const putRes = await caldavRequest("PUT", targetUrl, buildEventICS(o, evs[i], i), { "Content-Type": "text/calendar; charset=utf-8" });
-                if (!putRes.ok) okAll = false;
+                const targetUrl = baseUrl + `/zuzu-order-${encodeURIComponent(o.id)}-day-${i + 1}.ics`;
+                try {
+                  const putRes = await caldavRequest("PUT", targetUrl, buildEventICS(o, evs[i], i), { "Content-Type": "text/calendar; charset=utf-8" });
+                  if (!putRes.ok) throw new Error(describeRadicaleHttpError(putRes, "VEVENT", "write"));
+                } catch (error) { okAll = false; writeError ||= error.message; }
               }
               if (okAll) { o.syncedToRadicale = true; pushedCount++; }
             }
           }
+          for (const appointment of pendingAppointments) {
+            const result = await pushAppointmentToRadicale(appointment, baseUrl);
+            if (result.ok) appointmentCount++;
+            else writeError ||= result.message.replace(/^Calendar: /, "");
+          }
         }
 
         state.radicaleEvents = externalEvents;
-        saveState();
+        await saveState();
         renderAll();
-        statusEl.textContent = `2-Way Sync complete: ${externalEvents.length} external event(s) pulled, ${pushedCount} pushed, ${unblockedCount} unblocked.`;
-        showToast("2-Way Radicale sync complete!");
+        const appointmentSummary = appointmentCount ? `${appointmentCount} saved appointment(s) sent to Radicale.` : "";
+        statusEl.textContent = `${externalEvents.length} external event(s) pulled, ${pushedCount} booking(s) sent, ${unblockedCount} unblocked. ${appointmentSummary} ${writeError}`.trim();
+        showToast(writeError || "2-Way Radicale sync complete!");
+        return { error: writeError, appointments: appointmentSummary };
       } catch (err) {
-        statusEl.textContent = `Could not reach Radicale (${err.message}).`;
+        statusEl.textContent = err.message;
         showToast(`Sync failed: ${err.message}`);
+        return { error: err.message };
       }
     }
 
@@ -6826,6 +6991,7 @@
       while (state.orders.some((order) => String(order.id) === String(id))) id++;
       return {
         id,
+        invoiceYear: Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", year: "numeric" }).format(id)),
         name: draft.name,
         phone: draft.phone || "",
         address: draft.address || "",
@@ -6957,6 +7123,8 @@
       }
       state.activeOrderId = order.id;
       const request = ++invoiceOpenRequest;
+      if (!getInvoiceNumber(order)) await saveState();
+      if (request !== invoiceOpenRequest || state.activeOrderId !== order.id || !hasInvoiceNumber(order)) return;
       const upiId = await resolveInvoiceUpiId(state.studio);
       if (request !== invoiceOpenRequest || state.activeOrderId !== order.id) return;
       const { total, paid, gst, balance } = getInvoiceTotals(order);
@@ -6975,7 +7143,7 @@
       if (order.gstEnabled && activeGstin) metaBadges.push(`GSTIN: ${activeGstin}`);
       if (upiId) metaBadges.push(`UPI: ${upiId}`);
       setTxt("inv-studio-gst-upi", metaBadges.join("  •  "));
-      setTxt("inv-number", `INV-${order.id}`);
+      setTxt("inv-number", getInvoiceNumber(order));
       setTxt("inv-date", `Issued: ${addDaysISO(0)}`);
       setTxt("inv-client", order.name);
       setTxt("inv-client-phone", order.phone || "");
@@ -7049,11 +7217,7 @@
       bindInvoicePaymentAmount(paymentArea.firstElementChild);
       renderInvoiceWorkPhotos(order);
 
-      const modal = document.getElementById("invoice-modal");
-      if (modal) {
-        modal.classList.remove("hidden");
-        modal.style.setProperty("display", "flex", "important");
-      }
+      document.getElementById("invoice-modal").classList.remove("hidden");
     }
     window.openInvoiceModalForActiveOrder = openInvoiceModalForActiveOrder;
     const invBtnEl = document.getElementById("open-invoice-btn");
@@ -7063,18 +7227,6 @@
         openInvoiceModalForActiveOrder();
       };
     }
-    const closeInvBtnEl = document.getElementById("close-invoice-btn");
-    if (closeInvBtnEl) {
-      closeInvBtnEl.onclick = (ev) => {
-        ev.preventDefault();
-        const modal = document.getElementById("invoice-modal");
-        if (modal) {
-          modal.classList.add("hidden");
-          modal.style.setProperty("display", "none", "important");
-        }
-      };
-    }
-
     document.getElementById("close-invoice-btn").addEventListener("click", () => {
       invoiceOpenRequest++;
       document.getElementById("invoice-modal").classList.add("hidden");
@@ -7082,7 +7234,7 @@
     document.getElementById("print-invoice-btn").addEventListener("click", () => window.print());
     document.getElementById("copy-invoice-btn").addEventListener("click", () => {
       const order = state.orders.find((o) => o.id === state.activeOrderId);
-      if (!order) return;
+      if (!order || !hasInvoiceNumber(order)) return;
       const text = buildInvoiceText(order);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => showToast("Invoice summary copied!"));
@@ -7355,16 +7507,55 @@
       showToast("CSV statement downloaded");
     });
 
-    document.getElementById("radicale-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      state.radicale = {
+    function enteredRadicaleSettings() {
+      return {
         url: document.getElementById("cal-url").value.trim(),
         username: document.getElementById("cal-user").value.trim(),
         password: document.getElementById("cal-pass").value
       };
-      await saveState();
-      showToast("Saved Radicale settings — syncing...");
-      if (state.radicale.url) await twoWaySyncRadicale();
+    }
+
+    const radicaleDiscovery = document.getElementById("cal-discovered-list");
+    const radicaleDiscoveryField = document.getElementById("cal-discovered-field");
+    const radicaleStatus = document.getElementById("radicale-status");
+    document.getElementById("cal-discover-btn").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const settings = enteredRadicaleSettings();
+      button.disabled = true;
+      radicaleDiscoveryField.classList.add("hidden");
+      radicaleStatus.textContent = "Finding calendars for this Radicale login…";
+      try {
+        const calendars = await findRadicaleCalendars(settings.url, settings);
+        if (JSON.stringify(settings) !== JSON.stringify(enteredRadicaleSettings())) {
+          radicaleStatus.textContent = "Radicale settings changed. Use Find Calendars again.";
+          return;
+        }
+        radicaleDiscovery.replaceChildren(new Option("Choose a calendar…", ""), ...calendars.map((item) => new Option(
+          item.name + (item.components?.includes("VTODO") ? " — includes tasks" : "") + (item.write === false ? " — read-only" : ""), item.url + "/"
+        )));
+        radicaleDiscoveryField.classList.remove("hidden");
+        radicaleStatus.textContent = "Choose your calendar, then click Save Settings.";
+      } catch (error) { radicaleStatus.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    radicaleDiscovery.addEventListener("change", () => {
+      if (radicaleDiscovery.value) document.getElementById("cal-url").value = radicaleDiscovery.value;
+    });
+    for (const id of ["cal-url", "cal-user", "cal-pass"]) {
+      document.getElementById(id).addEventListener("input", () => radicaleDiscoveryField.classList.add("hidden"));
+    }
+
+    document.getElementById("radicale-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const settings = enteredRadicaleSettings();
+      try {
+        settings.url = normalizeRadicaleUrl(settings.url);
+        state.radicale = { ...state.radicale, ...settings };
+        await saveState();
+        radicaleDiscoveryField.classList.add("hidden");
+        if (state.radicale.url) await twoWaySyncRadicale();
+        else radicaleStatus.textContent = "Radicale calendar settings cleared.";
+      } catch (error) { radicaleStatus.textContent = error.message; }
     });
 
     document.getElementById("sync-radicale-btn").addEventListener("click", syncRadicaleCalendarAndTasks);
@@ -7455,7 +7646,6 @@
         }
         invoiceOpenRequest++;
         document.getElementById("invoice-modal")?.classList.add("hidden");
-        document.getElementById("invoice-modal")?.style.setProperty("display", "none", "important");
         document.getElementById("studio-modal")?.classList.add("hidden");
         cardDavPasswordInput.value = "";
       }
