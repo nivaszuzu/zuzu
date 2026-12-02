@@ -19,8 +19,10 @@ from datetime import datetime, timedelta, timezone
 import xml.etree.ElementTree as ET
 
 from db import (
+    DatasetRevisionConflict,
     export_v2_compatible_state,
     get_conn,
+    get_dataset_sync,
     hash_password,
     import_v2_dataset_transactional,
     init_db,
@@ -792,6 +794,8 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(content)))
+                if ctype.startswith("text/html"):
+                    self.send_header("Cache-Control", "no-cache")
                 self.send_security_headers()
                 self.end_headers()
                 self.wfile.write(content)
@@ -818,13 +822,14 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                     })
                     return
 
-                if path == "/api/data":
+                if path in ("/api/data", "/api/sync/revision"):
                     ok, _, reason = self._authorize_request(conn, require_write=False)
                     if not ok:
                         self.send_json(401, {"error": reason})
                         return
-                    state_obj = export_v2_compatible_state(conn)
-                    self.send_json(200, state_obj)
+                    metadata = get_dataset_sync(conn)
+                    result = {**export_v2_compatible_state(conn), **metadata} if path == "/api/data" else metadata
+                    self.send_json(200, result, [("Cache-Control", "private, no-store")])
                     return
 
                 if path == "/api/bookings":
@@ -978,8 +983,24 @@ class ZuzuHandler(http.server.BaseHTTPRequestHandler):
                 if path == "/api/data":
                     try:
                         parsed = json.loads(raw_body)
-                        result = import_v2_dataset_transactional(conn, parsed, backup_dir=BACKUP_DIR)
-                        self.send_json(200, {"status": "saved", "storage": "sqlite", "invoiceNumbers": result["invoiceNumbers"]})
+                        if not isinstance(parsed, dict):
+                            raise ValueError("The shared dataset request must be an object")
+                        if "dataset" in parsed or "baseRevision" in parsed:
+                            revision = parsed.get("baseRevision")
+                            if not isinstance(revision, str) or not revision.isascii() or not revision.isdecimal():
+                                raise ValueError("A valid baseRevision is required")
+                            result = import_v2_dataset_transactional(conn, parsed.get("dataset"), base_revision=revision)
+                        else:
+                            metadata = get_dataset_sync(conn)
+                            if metadata["syncInitialized"]:
+                                self.send_json(409, {"error": "stale_client", **metadata,
+                                                    "detail": "Reload Zuzu before saving to this shared dataset."})
+                                return
+                            result = import_v2_dataset_transactional(conn, parsed)
+                        self.send_json(200, {"status": "saved", "storage": "sqlite", "invoiceNumbers": result["invoiceNumbers"],
+                                             **get_dataset_sync(conn)})
+                    except DatasetRevisionConflict:
+                        self.send_json(409, {"error": "revision_conflict", **get_dataset_sync(conn)})
                     except ValueError as ve:
                         self.send_json(400, {"error": "invalid_payload", "detail": str(ve)})
                     except Exception as exc:

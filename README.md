@@ -11,6 +11,10 @@
 - In TrueNAS **Apps → Installed → Configuration → Settings**, enable **Check for docker image updates**. TrueNAS shows **Update** after it detects a newer image for the installed app. If an update has just been published, you can also use **Manage Container Images → Pull Image** and redeploy the existing app.
 - Open `http://<truenas-ip>:5392`.
 
+## Device Sync
+
+Sign in to the same Zuzu server on each device. Shared app changes and deletions appear automatically on an open screen, typically within two seconds. Returning to the app also refreshes it. Offline edits wait locally and sync when the connection returns. Reload any pages already open when updating from an older build. A deletion made with an older build may need to be repeated if the item was still in the server database.
+
 ## 3. Install on iPhone (iOS Home Screen App)
 1. Open your TrueNAS URL in **Safari on iPhone**.
 2. Tap **Share → Add to Home Screen**. It opens full-screen with your Zuzu Beauty Studio icon.
