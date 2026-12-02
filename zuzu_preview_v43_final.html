@@ -92,7 +92,7 @@
             <h1 id="header-studio-name" class="text-lg sm:text-xl font-bold text-stone-900 leading-tight break-words">Zuzu Beauty Studio</h1>
             <span class="text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full shrink-0">★ 4.9</span>
           </div>
-          
+          <p id="app-sync-status-pill" hidden role="status" class="text-xs font-medium text-amber-800"></p>
         </div>
       </div>
       <div class="grid grid-cols-4 sm:flex items-center gap-2 shrink-0">
@@ -364,7 +364,7 @@
             <div class="flex items-center justify-between">
               <span class="text-sm font-medium text-stone-700">Event Date(s), Time &amp; Map Location</span>
               <button id="add-event-day-btn" type="button" class="text-sm font-semibold px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200">
-                + Add Day
+                + Packages
               </button>
             </div>
             <div id="event-days-container" class="space-y-2.5"></div>
@@ -516,7 +516,7 @@
                 <div class="space-y-2">
                   <div class="flex items-center justify-between">
                     <span class="text-xs font-semibold text-stone-700">Event Date(s), Time &amp; Venue/Map</span>
-                    <button id="edit-cust-add-day-btn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white text-rose-700 border border-rose-200">+ Add Day</button>
+                    <button id="edit-cust-add-day-btn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white text-rose-700 border border-rose-200">+ Packages</button>
                   </div>
                   <div id="edit-cust-days-container" class="space-y-2"></div>
                 </div>
@@ -1662,32 +1662,10 @@
       }
     }
 
-    function retainLocalSettings(serverData, saved) {
-      const merged = { ...serverData };
-      if (!saved) return merged;
-      // Older SQLite exports have no copy of these fields. A saved empty server value takes precedence.
-      for (const key of ["expenses", "expenseCategories", "freelancers", "radicaleEvents", "radicaleTasks", "radicaleContacts"]) {
-        if (!Object.hasOwn(serverData, key) && Array.isArray(saved[key])) merged[key] = saved[key];
-      }
-      for (const key of ["radicale", "radicaleTaskSettings"]) {
-        if (!Object.hasOwn(serverData, key) && saved[key] && typeof saved[key] === "object" && !Array.isArray(saved[key])) {
-          merged[key] = saved[key];
-        }
-      }
-      return merged;
-    }
-
-    let state = structuredClone(defaultState);
-    {
-      const saved = readLocalDataset();
-      if (saved) {
-        state = { ...state, ...saved };
-        state.packageOptions = normalizePackageOptions(state.packageOptions);
-        if (!Array.isArray(state.customFields) || state.customFields.length === 0) {
-          state.customFields = structuredClone(defaultCustomFields);
-        }
-      }
-    }
+    const savedAtStartup = readLocalDataset();
+    let state = { ...structuredClone(defaultState), ...savedAtStartup };
+    state.packageOptions = normalizePackageOptions(state.packageOptions);
+    if (!Array.isArray(state.customFields)) state.customFields = structuredClone(defaultCustomFields);
 
     let currentTab = "calendar";
     let calYear = new Date().getFullYear();
@@ -1765,97 +1743,263 @@
     }
 
 
-    function setSyncBadge(text, tone) {
-      const pill = document.getElementById("app-sync-status-pill");
-      if (pill) pill.textContent = "";
+    const SHARED_STATE_FIELDS = [
+      "studio", "customFields", "workflows", "enquiries", "orders", "staff", "attendance", "inventoryGroups",
+      "inventory", "vanityPacks", "freelancePayments", "expenses", "expenseCategories", "freelancers",
+      "appointments", "reminders", "campaigns", "packageOptions", "radicaleTaskSettings"
+    ];
+    const SYNC_STORAGE_KEY = STORAGE_KEY + "_sync";
+    const isSyncObject = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
+    const syncId = (item) => item?.id == null ? "" : String(item.id);
+    const safeSyncKey = (key) => typeof key === "string" && !["__proto__", "constructor", "prototype"].includes(key);
+
+    function sharedState(source) {
+      return Object.fromEntries(SHARED_STATE_FIELDS.filter((key) => Object.hasOwn(source, key)).map((key) => [key, source[key]]));
     }
 
-    window.addEventListener("offline", () => setSyncBadge("● Offline — Changes queued locally", "offline"));
-    window.addEventListener("online", () => {
-      setSyncBadge("● Back online — Syncing...", "saving");
-      saveState();
+    function syncRecords(list) {
+      if (!Array.isArray(list)) return null;
+      const records = new Map();
+      for (const item of list) {
+        const id = syncId(item);
+        if (!id || records.has(id)) return null;
+        records.set(id, item);
+      }
+      return records;
+    }
+
+    function diffSharedState(before, after) {
+      const changes = [];
+      function compare(oldValue, newValue, path) {
+        if (oldValue === newValue) return;
+        if (isSyncObject(oldValue) && isSyncObject(newValue)) {
+          for (const key of new Set([...Object.keys(oldValue), ...Object.keys(newValue)])) {
+            if (!safeSyncKey(key)) continue;
+            if (!Object.hasOwn(newValue, key)) changes.push({ type: "remove", path: [...path, key] });
+            else if (!Object.hasOwn(oldValue, key)) changes.push({ type: "add", path: [...path, key], value: newValue[key] });
+            else compare(oldValue[key], newValue[key], [...path, key]);
+          }
+          return;
+        }
+        const oldRecords = syncRecords(oldValue);
+        const newRecords = syncRecords(newValue);
+        if (oldRecords && newRecords) {
+          for (const id of oldRecords.keys()) {
+            if (!newRecords.has(id)) changes.push({ type: "remove", path: [...path, { id }] });
+          }
+          for (const [index, [id, item]] of Array.from(newRecords).entries()) {
+            const recordPath = [...path, { id }];
+            if (oldRecords.has(id)) compare(oldRecords.get(id), item, recordPath);
+            else changes.push({ type: "add", path: recordPath, value: item, index });
+          }
+          return;
+        }
+        if (Array.isArray(oldValue) && Array.isArray(newValue) && JSON.stringify(oldValue) === JSON.stringify(newValue)) return;
+        changes.push({ type: "set", path, value: newValue });
+      }
+      compare(before, after, []);
+      return changes;
+    }
+
+    function syncSlot(container, part) {
+      if (isSyncObject(part) && typeof part.id === "string" && Array.isArray(container)) {
+        const index = container.findIndex((item) => syncId(item) === part.id);
+        return { key: index, exists: index !== -1 };
+      }
+      if (!isSyncObject(container) || !safeSyncKey(part)) return null;
+      return { key: part, exists: Object.hasOwn(container, part) };
+    }
+
+    function syncValue(object, path) {
+      let current = object;
+      for (const part of path) {
+        const slot = syncSlot(current, part);
+        if (!slot?.exists) return undefined;
+        current = current[slot.key];
+      }
+      return current;
+    }
+
+    function applySyncChanges(target, changes) {
+      for (const { type, path, value, index } of changes) {
+        const parent = syncValue(target, path.slice(0, -1));
+        const slot = syncSlot(parent, path.at(-1));
+        if (!slot) continue;
+        if (type === "remove" && slot.exists) {
+          if (Array.isArray(parent)) parent.splice(slot.key, 1);
+          else delete parent[slot.key];
+        } else if (type === "add") {
+          if (Array.isArray(parent)) {
+            if (!slot.exists) parent.splice(index ?? parent.length, 0, structuredClone(value));
+          } else parent[slot.key] = structuredClone(value);
+        } else if (type === "set" && slot.exists) {
+          parent[slot.key] = structuredClone(value);
+        }
+      }
+      return target;
+    }
+
+    let startupSharedState = structuredClone(sharedState(state));
+    let storedSync = null;
+    try { storedSync = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || "null"); } catch {}
+    let startupChanges = Array.isArray(storedSync?.pending) ? storedSync.pending.flatMap((entry) => {
+      if (!Array.isArray(entry?.path) || !SHARED_STATE_FIELDS.includes(entry.path[0])) return [];
+      if (entry.type === "remove") return [entry];
+      const value = syncValue(startupSharedState, entry.path);
+      return value === undefined ? [] : [{ ...entry, value }];
+    }) : [];
+    let syncBase = null;
+    let syncRevision = null;
+    let syncRequest = null;
+    let syncRenderPending = false;
+
+    function pendingSyncChanges() {
+      const updates = diffSharedState(syncBase || startupSharedState, sharedState(state));
+      return syncBase ? updates : [...startupChanges, ...updates];
+    }
+
+    function saveLocalSyncState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        // The saved state already contains new values, including media.
+        const pending = pendingSyncChanges().map(({ type, path, index }) => ({ type, path, index }));
+        localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ knownServer: syncBase !== null || !!storedSync?.knownServer, pending }));
+      } catch {}
+    }
+
+    function showSyncStatus(message = "") {
+      const status = document.getElementById("app-sync-status-pill");
+      status.textContent = message;
+      status.hidden = !message;
+    }
+
+    function renderSyncedChanges(force = false) {
+      if (!force && document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) {
+        syncRenderPending = true;
+        return;
+      }
+      syncRenderPending = false;
+      renderAll();
+      if (!document.getElementById("invoice-modal").classList.contains("hidden")) void openInvoiceModalForActiveOrder();
+    }
+
+    function applyServerDataset(data) {
+      if (!Array.isArray(data.orders) || typeof data.syncRevision !== "string") throw new Error("Invalid dataset response");
+      const incoming = sharedState(data);
+      if (!data.syncInitialized && !incoming.customFields?.length) incoming.customFields = structuredClone(defaultCustomFields);
+      incoming.packageOptions = normalizePackageOptions(incoming.packageOptions || defaultPackageOptions);
+      incoming.expenses ??= [];
+      incoming.expenseCategories ??= [];
+      incoming.freelancers ??= freelancerRosterFromPayments(incoming.freelancePayments);
+      incoming.radicaleTaskSettings ??= structuredClone(defaultState.radicaleTaskSettings);
+      const updates = pendingSyncChanges();
+      const legacy = {};
+      if (!storedSync?.knownServer && syncBase === null && savedAtStartup) {
+        for (const key of SHARED_STATE_FIELDS) {
+          if ((!data.syncInitialized || !Object.hasOwn(data, key)) && Object.hasOwn(savedAtStartup, key)) legacy[key] = savedAtStartup[key];
+        }
+      }
+      const merged = applySyncChanges({ ...structuredClone(incoming), ...structuredClone(legacy) }, updates);
+      const changed = diffSharedState(sharedState(state), merged);
+      syncBase = incoming;
+      syncRevision = data.syncRevision;
+      startupChanges = [];
+      applySyncChanges(state, changed);
+      if (changed.some(({ path }) => path[0] === "packageOptions")) {
+        const previousPackages = EXTRA_PACKAGE_OPTIONS;
+        EXTRA_PACKAGE_OPTIONS = normalizePackageOptions(state.packageOptions);
+        refreshBookingPackageOptions(previousPackages);
+      }
+
+      const selected = state.orders.find((order) => String(order.id) === String(state.activeOrderId));
+      const bookingRemoved = state.activeOrderId != null && !selected;
+      state.activeOrderId = selected?.id ?? state.orders[0]?.id ?? null;
+      if (bookingRemoved) {
+        editCustPanel.classList.add("hidden");
+        invoiceOpenRequest++;
+        document.getElementById("invoice-modal").classList.add("hidden");
+      }
+      if (editingEnquiryId !== null && !getEditingEnquiry()) {
+        switchTab("appt-reminder");
+        showToast("This enquiry was removed on another device.");
+      } else if (changed.length || bookingRemoved) renderSyncedChanges(bookingRemoved);
+      saveLocalSyncState();
+    }
+
+    async function readSyncResponse(response) {
+      if (response.status === 401 || response.status === 403) {
+        await refreshSessionMeta();
+        throw new Error(_serverAuthenticated ? "This account cannot sync changes." : "Sign in to sync changes.");
+      }
+      if (!response.ok) throw new Error("Could not sync with the server. Changes will retry automatically.");
+      return await response.json();
+    }
+
+    async function pullServerDataset() {
+      applyServerDataset(await readSyncResponse(await fetch("/api/data", { credentials: "same-origin", cache: "no-store" })));
+    }
+
+    function loadServerDataset(checkRevision = false) {
+      if (!navigator.onLine || !["http:", "https:"].includes(location.protocol)) return Promise.resolve();
+      if (syncRequest) return syncRequest;
+      syncRequest = (async () => {
+        try {
+          if (!_serverAuthenticated) {
+            await refreshSessionMeta();
+            if (_serverAuthRequired && !_serverAuthenticated) return;
+          }
+          if (syncRevision === null) await pullServerDataset();
+          else if (checkRevision) {
+            const metadata = await readSyncResponse(await fetch("/api/sync/revision", { credentials: "same-origin", cache: "no-store" }));
+            if (metadata.syncRevision !== syncRevision) await pullServerDataset();
+          }
+          for (let attempts = 0; attempts < 5 && pendingSyncChanges().length; attempts++) {
+            const sent = structuredClone(sharedState(state));
+            const headers = { "Content-Type": "application/json" };
+            if (_sessionCsrfToken) headers["X-CSRF-Token"] = _sessionCsrfToken;
+            const response = await fetch("/api/data", {
+              method: "POST", credentials: "same-origin", headers,
+              body: JSON.stringify({ baseRevision: syncRevision, dataset: sent })
+            });
+            if (response.status === 409) { await pullServerDataset(); continue; }
+            const result = await readSyncResponse(response);
+            if (typeof result.syncRevision !== "string") throw new Error("Invalid sync confirmation");
+            for (const orders of [sent.orders, state.orders]) {
+              for (const order of orders) {
+                if (Object.hasOwn(result.invoiceNumbers || {}, order.id)) Object.assign(order, result.invoiceNumbers[order.id]);
+              }
+            }
+            syncBase = sent;
+            syncRevision = result.syncRevision;
+            saveLocalSyncState();
+          }
+          showSyncStatus(pendingSyncChanges().length ? "Changes waiting to sync." : "");
+        } catch (error) {
+          if (pendingSyncChanges().length) showSyncStatus(error.message || "Changes waiting to sync.");
+          saveLocalSyncState();
+        }
+      })().finally(() => { syncRequest = null; });
+      return syncRequest;
+    }
+
+    function saveState() {
+      saveLocalSyncState();
+      if (!navigator.onLine) showSyncStatus("Offline · Changes waiting to sync");
+      return loadServerDataset();
+    }
+
+    window.addEventListener("offline", () => showSyncStatus("Offline · Changes waiting to sync"));
+    window.addEventListener("online", () => void loadServerDataset(true));
+    window.addEventListener("focus", () => void loadServerDataset(true));
+    window.addEventListener("pageshow", (event) => { if (event.persisted) void loadServerDataset(true); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) void loadServerDataset(true); });
+    document.addEventListener("focusout", () => {
+      if (syncRenderPending) setTimeout(() => { if (syncRenderPending) renderSyncedChanges(); }, 0);
     });
-
-    async function saveState() {
-      if (!_sessionCsrfToken) await refreshSessionMeta();
-      setSyncBadge("● Saving...", "saving");
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-      if (_serverAuthRequired && !_serverAuthenticated) {
-        setSyncBadge("● Local saved · Sign in to sync", "offline");
-        return;
-      }
-      if (!navigator.onLine) {
-        setSyncBadge("● Offline — Saved locally (Pending sync)", "offline");
-        return;
-      }
-      try {
-        const headers = { "Content-Type": "application/json" };
-        if (_sessionCsrfToken) headers["X-CSRF-Token"] = _sessionCsrfToken;
-        const res = await fetch("/api/data", {
-          method: "POST",
-          credentials: "same-origin",
-          headers,
-          body: JSON.stringify(state)
-        });
-        if (res.ok) {
-          const assignments = (await res.json().catch(() => null))?.invoiceNumbers;
-          if (assignments && Object.keys(assignments).length) {
-            for (const order of state.orders) {
-              if (Object.hasOwn(assignments, order.id)) Object.assign(order, assignments[order.id]);
-            }
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-          }
-          setSyncBadge("● Saved", "ok");
-        } else {
-          setSyncBadge("● Local saved · Server sync pending", "offline");
-        }
-      } catch (e) {
-        setSyncBadge("● Local saved · Server unreachable", "offline");
-      }
+    if (["http:", "https:"].includes(location.protocol)) {
+      setInterval(() => { if (!document.hidden && _serverAuthenticated) void loadServerDataset(true); }, 2000);
     }
 
-    async function loadServerDataset() {
-      try {
-        if (window.location.protocol === 'blob:' || window.location.protocol === 'about:' || window.location.protocol === 'file:') return;
-        const res = await fetch("/api/data");
-        if (res.ok) {
-          const serverData = await res.json();
-          const saved = readLocalDataset();
-          if (serverData && Array.isArray(serverData.orders) && serverData.orders.length === 0 && saved?.orders.length && Array.isArray(state.orders) && state.orders.length) {
-            setSyncBadge("● Local bookings retained · they sync on the next save", "offline");
-            renderAll();
-            return;
-          }
-          if (serverData && Array.isArray(serverData.orders)) {
-            const previousPackages = EXTRA_PACKAGE_OPTIONS;
-            state = { ...structuredClone(defaultState), ...retainLocalSettings(serverData, saved) };
-            state.packageOptions = normalizePackageOptions(serverData.packageOptions || previousPackages);
-            EXTRA_PACKAGE_OPTIONS = normalizePackageOptions(state.packageOptions);
-            refreshBookingPackageOptions(previousPackages);
-            if (!Array.isArray(state.customFields) || state.customFields.length === 0) {
-              state.customFields = structuredClone(defaultCustomFields);
-            }
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-            // Hard-lock pinch/gesture/double-tap zoom on iPhone Safari & PWA
-    document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
-    document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
-    document.addEventListener("gestureend", (e) => e.preventDefault(), { passive: false });
-    document.addEventListener("touchstart", (e) => {
-      if (e.touches.length > 1) e.preventDefault();
-    }, { passive: false });
-    let lastTouchEnd = 0;
-    document.addEventListener("touchend", (e) => {
-      const now = Date.now();
-      if (now - lastTouchEnd <= 300) e.preventDefault();
-      lastTouchEnd = now;
-    }, { passive: false });
-
-    renderAll();
-            updateLockUI();
-          }
-        }
-      } catch (e) {}
-    }
 
     function getOrderTotals(order) {
       const base = Number(order.packagePrice || 0);
@@ -2063,7 +2207,7 @@
       row.className = "event-day-row p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-2.5";
       row.innerHTML = `
         <div class="flex items-center justify-between">
-          <span class="day-badge text-xs font-bold uppercase text-rose-700">Day ${idx} — Date, Prep Time, Function Time, Package &amp; Amount</span>
+          <span class="day-badge text-xs font-bold text-rose-700">Package ${idx}</span>
           ${idx > 1 ? '<button type="button" class="remove-day-btn text-xs text-red-600 font-semibold">Remove</button>' : ""}
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2109,7 +2253,7 @@
           row.remove();
           Array.from(eventDaysContainer.children).forEach((el, i) => {
             const b = el.querySelector(".day-badge");
-            if (b) b.textContent = `Day ${i + 1} — Date, Package & Amount`;
+            if (b) b.textContent = `Package ${i + 1}`;
           });
           syncDayPricesToBasePrice();
         });
@@ -2578,7 +2722,7 @@
           row.innerHTML = `
             <div class="min-w-0">
               <p class="text-sm font-bold text-stone-900">
-                Day ${idx + 1}: ${escapeHtml(ev.date || "TBD")}${ev.time ? " • Prep: " + escapeHtml(ev.time) : ""}${ev.functionTime ? " • Function: " + escapeHtml(ev.functionTime) : ""}
+                Package ${idx + 1}: ${escapeHtml(ev.date || "TBD")}${ev.time ? " • Prep: " + escapeHtml(ev.time) : ""}${ev.functionTime ? " • Function: " + escapeHtml(ev.functionTime) : ""}
               </p>
               ${ev.packageName || ev.price ? `<p class="text-xs font-semibold text-rose-700">${escapeHtml(ev.packageName || "")}${ev.price ? " — " + formatINR(ev.price) : ""}</p>` : ""}
               <p class="text-sm text-stone-500 break-words">${ev.location ? escapeHtml(ev.location) : "No location added"}</p>
@@ -2768,7 +2912,7 @@
         `<strong>Highest vs Lowest Order:</strong> Highest is ${highest ? `<strong>${escapeHtml(highest.name)}</strong> (${formatINR(highest.val)})` : "N/A"}; lowest is ${lowest ? `<strong>${escapeHtml(lowest.name)}</strong> (${formatINR(lowest.val)})` : "N/A"}.`,
         `<strong>Preferred Payment Mode:</strong> Most payments arrive via <strong>${escapeHtml(topMode)}</strong> (${formatINR(modeTotals[topMode] || 0)}) — keep your UPI QR ready at the venue.`,
         `<strong>Pending Balance Follow-Up:</strong> Use the 1-click <strong>💬 WhatsApp</strong> button in Billing to send polite payment reminders for the ${dueCount} booking(s) with balance due.`,
-        `<strong>Multi-Day Upsell:</strong> ${multiDayCount} of ${count} bookings are multi-day events — always pitch reception + engagement combos using <strong>+ Add Day</strong>.`,
+        `<strong>Multi-Day Upsell:</strong> ${multiDayCount} of ${count} bookings are multi-day events — always pitch reception + engagement combos using <strong>+ Packages</strong>.`,
         `<strong>Missing Phone Numbers:</strong> ${missingPhone} booking(s) have no phone number — add them so tap-to-call and 1-click WhatsApp invoices work instantly.`,
         `<strong>Missing Google Map Links:</strong> ${missingMap} booking(s) have no venue/map link — save the venue link at booking time so you can open directions in 1 tap on event morning.`,
         `<strong>Client Recognition Photos:</strong> ${missingPhoto} booking(s) lack a client photo — upload a quick photo during trial/inquiry to recognize brides immediately.`,
@@ -3194,6 +3338,7 @@
       payList.querySelectorAll("[data-del-staff]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.staff = state.staff.filter((x) => x.id !== btn.dataset.delStaff);
+          for (const entries of Object.values(state.attendance)) delete entries[btn.dataset.delStaff];
           saveState();
           renderStaff();
           showToast("Removed staff member");
@@ -3259,6 +3404,7 @@
 
     // --- Feature 1: Edit Customer Details After Creation ---
     const editCustPanel = document.getElementById("edit-customer-panel");
+    let editCustomerBookingId = null;
     const editCustDaysContainer = document.getElementById("edit-cust-days-container");
 
     function addEditCustDayRow(ev = {}) {
@@ -3267,7 +3413,7 @@
       div.className = "p-3 rounded-xl border border-stone-200 bg-white space-y-2";
       div.innerHTML = `
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-stone-500">Day ${idx}</span>
+          <span data-edit-package-number class="text-xs font-bold text-stone-500">Package ${idx}</span>
           <button type="button" class="rm-edit-day text-xs text-red-600 font-semibold">Remove</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -3289,13 +3435,19 @@
           <input type="text" placeholder="Venue address or Google Maps URL" class="ec-loc w-full rounded-lg border border-stone-200 px-2.5 py-2 text-sm" value="${escapeHtml(ev.location || "")}" />
         </div>
       `;
-      div.querySelector(".rm-edit-day").addEventListener("click", () => div.remove());
+      div.querySelector(".rm-edit-day").addEventListener("click", () => {
+        div.remove();
+        editCustDaysContainer.querySelectorAll("[data-edit-package-number]").forEach((badge, index) => {
+          badge.textContent = `Package ${index + 1}`;
+        });
+      });
       editCustDaysContainer.appendChild(div);
     }
 
     document.getElementById("edit-customer-btn").addEventListener("click", () => {
       const order = state.orders.find((o) => o.id === state.activeOrderId);
       if (!order) return;
+      editCustomerBookingId = order.id;
       document.getElementById("edit-cust-name").value = order.name || "";
       document.getElementById("edit-cust-address").value = order.address || "";
       syncEditCustomerAddressMapLink();
@@ -3315,8 +3467,8 @@
 
     document.getElementById("edit-customer-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const order = state.orders.find((o) => o.id === state.activeOrderId);
-      if (!order) return;
+      const order = state.orders.find((o) => o.id === editCustomerBookingId);
+      if (!order) { editCustPanel.classList.add("hidden"); return; }
       order.name = document.getElementById("edit-cust-name").value.trim() || order.name;
       order.address = document.getElementById("edit-cust-address").value.trim();
       order.phone = document.getElementById("edit-cust-phone").value.trim();
@@ -4776,18 +4928,17 @@
 
 
     const LOOK_CATEGORIES = ["Inspiration", "Trial Makeup", "Before & After", "Hairstyle Reference", "Final Event"];
+    function freelancerRosterFromPayments(payments = []) {
+      const names = new Map();
+      for (const payment of payments) {
+        const name = String(payment?.worker || "").trim();
+        if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+      }
+      return Array.from(names.values(), (name, index) => ({ id: "fr-r-history-" + index, name, role: "Freelancer" }));
+    }
+
     function ensureFreelancerRoster() {
-      if (Array.isArray(state.freelancers)) return state.freelancers;
-      state.freelancers = [];
-      (state.freelancePayments || []).forEach((f) => {
-        if (f && f.worker && !state.freelancers.some((r) => r.name.trim().toLowerCase() === String(f.worker).trim().toLowerCase())) {
-          state.freelancers.push({
-            id: "fr-r-history-" + state.freelancers.length,
-            name: String(f.worker).trim(),
-            role: "Freelancer"
-          });
-        }
-      });
+      if (!Array.isArray(state.freelancers)) state.freelancers = freelancerRosterFromPayments(state.freelancePayments);
       return state.freelancers;
     }
 
@@ -7468,12 +7619,12 @@
     document.getElementById("delete-order-btn").addEventListener("click", async () => {
       const order = state.orders.find((o) => o.id === state.activeOrderId);
       if (!order) return;
-      await deleteOrderFromRadicale(order);
       state.orders = state.orders.filter((o) => o.id !== order.id);
       state.activeOrderId = state.orders.length > 0 ? state.orders[0].id : null;
-      saveState();
       renderAll();
       showToast(`Deleted "${order.name}"`);
+      await saveState();
+      await deleteOrderFromRadicale(order);
     });
 
     document.querySelectorAll(".sfilter-btn").forEach((btn) => {
@@ -7710,6 +7861,7 @@
 
 
     renderAll();
+    startupSharedState = structuredClone(sharedState(state));
     refreshSessionMeta().then((meta) => {
       if (!meta || !_serverAuthRequired || _serverAuthenticated) loadServerDataset();
     });

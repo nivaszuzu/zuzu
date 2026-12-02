@@ -16,6 +16,26 @@ FINANCE_ARRAY_SETTINGS = {
     "freelancers": "freelancers",
 }
 
+REPLACEABLE_COLLECTIONS = {
+    "orders": "bookings",
+    "staff": "staff",
+    "inventory": "inventory_items",
+    "freelancePayments": "freelance_payments",
+    "appointments": "appointments",
+    "reminders": "reminders",
+    "campaigns": "campaigns",
+}
+
+SYNC_TABLES = (
+    *REPLACEABLE_COLLECTIONS.values(), "studio_settings", "customers", "booking_events",
+    "booking_packages", "payments", "attendance", "inventory_groups", "vanity_checklists",
+    "application_settings", "booking_invoice_numbers",
+)
+
+
+class DatasetRevisionConflict(ValueError):
+    pass
+
 
 def now_ts() -> int:
     return int(time.time())
@@ -287,6 +307,12 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
         updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS dataset_sync (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        revision INTEGER NOT NULL DEFAULT 0,
+        initialized INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS audit_logs (
         id TEXT PRIMARY KEY,
         actor_user_id TEXT,
@@ -321,7 +347,28 @@ def init_db(conn: sqlite3.Connection, admin_user: str = "admin", admin_pass: str
         "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
         (SCHEMA_VERSION, ts),
     )
+    previous_data = " OR ".join(
+        f"EXISTS (SELECT 1 FROM {table})" for table in SYNC_TABLES if table != "studio_settings"
+    )
+    conn.execute(
+        f"""INSERT OR IGNORE INTO dataset_sync (id, initialized)
+            VALUES (1, CASE WHEN {previous_data}
+                OR EXISTS (SELECT 1 FROM studio_settings WHERE version > 1) THEN 1 ELSE 0 END)"""
+    )
+    # Invalidate the revision for both snapshot sync and the existing individual record API.
+    conn.executescript("\n".join(
+        f"""CREATE TRIGGER IF NOT EXISTS dataset_sync_{table}_{action.lower()}
+            AFTER {action} ON {table} BEGIN
+                UPDATE dataset_sync SET revision = revision + 1, initialized = 1 WHERE id = 1;
+            END;"""
+        for table in SYNC_TABLES for action in ("INSERT", "UPDATE", "DELETE")
+    ))
     conn.commit()
+
+
+def get_dataset_sync(conn: sqlite3.Connection) -> dict:
+    row = conn.execute("SELECT revision, initialized FROM dataset_sync WHERE id = 1").fetchone()
+    return {"syncRevision": str(row["revision"]), "syncInitialized": bool(row["initialized"])}
 
 
 def normalize_phone(phone: str) -> str:
@@ -369,7 +416,53 @@ def _reserve_booking_invoice(conn: sqlite3.Connection, booking_id: str, year: in
     return {"invoiceNumber": _format_invoice_number(year, sequence), "invoiceYear": year}
 
 
-def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, backup_dir: str = "") -> dict:
+def _snapshot_record_ids(records: list, field: str) -> list[str]:
+    if not isinstance(records, list):
+        raise ValueError(f"{field} must be a list")
+    ids = []
+    for item in records:
+        record_id = item.get("id") if isinstance(item, dict) else None
+        if type(record_id) not in (int, str) or not str(record_id).strip():
+            raise ValueError(f"Each {field} entry must have an ID")
+        ids.append(str(record_id))
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"{field} contains duplicate IDs")
+    return ids
+
+
+def _remove_missing_snapshot_records(conn: sqlite3.Connection, payload: dict) -> None:
+    for field, table in REPLACEABLE_COLLECTIONS.items():
+        if field not in payload:
+            continue
+        ids = _snapshot_record_ids(payload[field], field)
+        # Table names come exclusively from REPLACEABLE_COLLECTIONS.
+        conn.execute(f"DELETE FROM {table} WHERE id NOT IN (SELECT value FROM json_each(?))", (json.dumps(ids),))
+
+    if "inventoryGroups" in payload:
+        names = payload["inventoryGroups"]
+        if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
+            raise ValueError("inventoryGroups must be a list of names")
+        conn.execute("DELETE FROM inventory_groups WHERE name NOT IN (SELECT value FROM json_each(?))", (json.dumps(names),))
+
+    if "vanityPacks" in payload:
+        packs = payload["vanityPacks"]
+        if not isinstance(packs, dict) or any(not isinstance(items, list) for items in packs.values()):
+            raise ValueError("vanityPacks must map pack IDs to lists")
+        conn.execute("DELETE FROM vanity_checklists WHERE pack_key NOT IN (SELECT key FROM json_each(?))", (json.dumps(packs),))
+
+    if "attendance" in payload:
+        days = payload["attendance"]
+        if not isinstance(days, dict) or any(not isinstance(staff, dict) for staff in days.values()):
+            raise ValueError("attendance must map dates to staff entries")
+        conn.execute("""DELETE FROM attendance WHERE NOT EXISTS (
+            SELECT 1 FROM json_each(?) AS day JOIN json_each(day.value) AS staff
+            WHERE day.key = attendance.att_date AND staff.key = attendance.staff_id
+        )""", (json.dumps(days),))
+
+
+def import_v2_dataset_transactional(
+    conn: sqlite3.Connection, payload: dict, backup_dir: str = "", *, base_revision: str | None = None
+) -> dict:
     if not isinstance(payload, dict) or not isinstance(payload.get("orders"), list):
         raise ValueError("Invalid dataset structure: orders list required")
 
@@ -382,54 +475,61 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
             json.dump(payload, bf, indent=2)
 
     with conn:
+        if base_revision is not None:
+            conn.execute("BEGIN IMMEDIATE")
+            if get_dataset_sync(conn)["syncRevision"] != base_revision:
+                raise DatasetRevisionConflict("The shared dataset changed before this update")
+            if "studio" in payload and not isinstance(payload["studio"], dict):
+                raise ValueError("studio must be an object")
+            for field in ("enquiries", "customFields", "packageOptions", *FINANCE_ARRAY_SETTINGS):
+                if field in payload:
+                    _snapshot_record_ids(payload[field], field)
+            _remove_missing_snapshot_records(conn, payload)
+            for order in payload["orders"]:
+                for field in ("events", "extraPackages", "payments"):
+                    if field in order and (not isinstance(order[field], list) or any(not isinstance(item, dict) for item in order[field])):
+                        raise ValueError(f"Booking {field} must be a list of objects")
+
         studio = payload.get("studio") if isinstance(payload.get("studio"), dict) else {}
         studio_known = {"name", "address", "phone", "hours", "upi", "gstin", "logo"}
         studio_extra = {k: v for k, v in studio.items() if k not in studio_known}
-        conn.execute(
-            """INSERT INTO studio_settings (id, name, address, phone, hours, upi, gstin, logo, extra_json, version, updated_at)
-               VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-               ON CONFLICT(id) DO UPDATE SET
-                 name=excluded.name, address=excluded.address, phone=excluded.phone, hours=excluded.hours,
-                 upi=excluded.upi, gstin=excluded.gstin, logo=excluded.logo, extra_json=excluded.extra_json,
-                 version=studio_settings.version + 1, updated_at=excluded.updated_at""",
-            (
-                str(studio.get("name") or "Zuzu Beauty Studio"),
-                str(studio.get("address") or ""),
-                str(studio.get("phone") or ""),
-                str(studio.get("hours") or ""),
-                str(studio.get("upi") or ""),
-                str(studio.get("gstin") or ""),
-                str(studio.get("logo") or ""),
-                json.dumps(studio_extra),
-                ts,
-            ),
-        )
+        if "studio" in payload or base_revision is None:
+            conn.execute(
+                """INSERT INTO studio_settings (id, name, address, phone, hours, upi, gstin, logo, extra_json, version, updated_at)
+                   VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     name=excluded.name, address=excluded.address, phone=excluded.phone, hours=excluded.hours,
+                     upi=excluded.upi, gstin=excluded.gstin, logo=excluded.logo, extra_json=excluded.extra_json,
+                     version=studio_settings.version + 1, updated_at=excluded.updated_at""",
+                (
+                    str(studio.get("name") or "Zuzu Beauty Studio"),
+                    str(studio.get("address") or ""),
+                    str(studio.get("phone") or ""),
+                    str(studio.get("hours") or ""),
+                    str(studio.get("upi") or ""),
+                    str(studio.get("gstin") or ""),
+                    str(studio.get("logo") or ""),
+                    json.dumps(studio_extra),
+                    ts,
+                ),
+            )
 
-        # Save customFields & workflows in application_settings without losing legacy fields
-        if "customFields" in payload:
-            conn.execute(
-                """INSERT INTO application_settings (key, value_json, updated_at) VALUES ('custom_fields', ?, ?)
-                   ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
-                (json.dumps(payload["customFields"]), ts),
-            )
-        if "workflows" in payload:
-            conn.execute(
-                """INSERT INTO application_settings (key, value_json, updated_at) VALUES ('workflows', ?, ?)
-                   ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
-                (json.dumps(payload["workflows"]), ts),
-            )
-        if "enquiries" in payload:
-            conn.execute(
-                """INSERT INTO application_settings (key, value_json, updated_at) VALUES ('enquiries', ?, ?)
-                   ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
-                (json.dumps(payload["enquiries"]), ts),
-            )
+        for field, setting_key in {
+            "customFields": "custom_fields", "workflows": "workflows", "enquiries": "enquiries",
+            "packageOptions": "package_options",
+        }.items():
+            if field in payload:
+                conn.execute(
+                    """INSERT INTO application_settings (key, value_json, updated_at) VALUES (?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
+                    (setting_key, json.dumps(payload[field]), ts),
+                )
 
         booking_known = {
             "id", "name", "phone", "photo", "notes", "personalDetails", "date", "events",
             "packageName", "basePackageName", "packageNotes", "packagePrice", "extraPackages",
             "payments", "blocked", "syncedToRadicale", "gstEnabled", "gstin", "gstRate", "gstType",
-            "invoiceYear", "invoiceNumber",
+            "invoiceYear", "invoiceNumber", "version",
         }
 
         invoices = [
@@ -517,7 +617,8 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                 ),
             )
 
-            conn.execute("DELETE FROM booking_events WHERE booking_id = ?", (oid_str,))
+            if "events" in order or base_revision is None:
+                conn.execute("DELETE FROM booking_events WHERE booking_id = ?", (oid_str,))
             events = order.get("events") if isinstance(order.get("events"), list) else []
             for idx, ev in enumerate(events):
                 if not isinstance(ev, dict):
@@ -541,7 +642,8 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                     ),
                 )
 
-            conn.execute("DELETE FROM booking_packages WHERE booking_id = ?", (oid_str,))
+            if "extraPackages" in order or base_revision is None:
+                conn.execute("DELETE FROM booking_packages WHERE booking_id = ?", (oid_str,))
             extras = order.get("extraPackages") if isinstance(order.get("extraPackages"), list) else []
             for idx, ex in enumerate(extras):
                 if not isinstance(ex, dict):
@@ -564,7 +666,8 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                     ),
                 )
 
-            conn.execute("DELETE FROM payments WHERE booking_id = ?", (oid_str,))
+            if "payments" in order or base_revision is None:
+                conn.execute("DELETE FROM payments WHERE booking_id = ?", (oid_str,))
             pays = order.get("payments") if isinstance(order.get("payments"), list) else []
             for idx, p in enumerate(pays):
                 if not isinstance(p, dict):
@@ -602,10 +705,13 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
             )
 
         att_map = payload.get("attendance") if isinstance(payload.get("attendance"), dict) else {}
+        staff_ids = {row["id"] for row in conn.execute("SELECT id FROM staff")} if base_revision is not None else None
         for att_date, emp_map in att_map.items():
             if not isinstance(emp_map, dict):
                 continue
             for staff_id, st in emp_map.items():
+                if staff_ids is not None and staff_id not in staff_ids:
+                    continue
                 conn.execute(
                     """INSERT INTO attendance (att_date, staff_id, status) VALUES (?, ?, ?)
                        ON CONFLICT(att_date, staff_id) DO UPDATE SET status=excluded.status""",
@@ -617,7 +723,7 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
             conn.execute(
                 """INSERT INTO inventory_groups (id, name, sort_order) VALUES (?, ?, ?)
                    ON CONFLICT(name) DO UPDATE SET sort_order=excluded.sort_order""",
-                (f"grp-{idx}", str(gname), idx),
+                (f"grp-{uuid.uuid4().hex}", str(gname), idx),
             )
 
         for it in payload.get("inventory") or []:
@@ -767,6 +873,9 @@ def import_v2_dataset_transactional(conn: sqlite3.Connection, payload: dict, bac
                        ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at""",
                     (setting_key, json.dumps(value), ts),
                 )
+
+        if base_revision is not None:
+            conn.execute("UPDATE dataset_sync SET revision = revision + 1, initialized = 1 WHERE id = 1")
 
     b_cnt = conn.execute("SELECT COUNT(*) AS c FROM bookings").fetchone()["c"]
     p_sum_paise = conn.execute("SELECT COALESCE(SUM(amount_paise), 0) AS s FROM payments").fetchone()["s"]
@@ -995,6 +1104,8 @@ def export_v2_compatible_state(conn: sqlite3.Connection) -> dict:
     }
     if "radicale_task_settings" in app_settings:
         result["radicaleTaskSettings"] = app_settings["radicale_task_settings"]
+    if isinstance(app_settings.get("package_options"), list):
+        result["packageOptions"] = app_settings["package_options"]
     return result
 
 
